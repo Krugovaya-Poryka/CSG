@@ -7,11 +7,13 @@ using UnityEngine;
 /// ЛР1: власні дані (ім'я, складність), Initialize, OnDestroy, «чиста» логіка UC-22/UC-23.
 /// ЛР2: належить AIPlayer (композиція); пороги відступу беруться з AIProfile.
 /// ЛР3: вибір цілі та готовність відступати делегуються стратегії (поліморфізм).
+/// ЛР4: прийняття рішення в бою проходить через Chain of Responsibility (AIManager.EvaluateDecision).
 /// </summary>
 public class AIUnit : MonoBehaviour
 {
-    // ---------- ЛР1: власні дані об'єкта ----------
+    // ---------- ЛР1 / ЛР4: власні дані об'єкта ----------
     public string UnitName { get; private set; }
+    public string OwnerPlayerName { get; private set; }
     public AIManager.AIDifficulty Difficulty { get; private set; }
 
     // ЛР3: поточна стратегія (агрегація: належить не юніту, а його гравцеві)
@@ -20,6 +22,7 @@ public class AIUnit : MonoBehaviour
     // ---------- Залежності від колег (юніти та карта) ----------
     private BattleUnit myUnit;
     private HexGridManager gridManager;
+    private int battleTurnCounter = 0;
 
     private void Awake()
     {
@@ -62,6 +65,11 @@ public class AIUnit : MonoBehaviour
         Difficulty = difficulty;
     }
 
+    public void SetOwner(string playerName)
+    {
+        OwnerPlayerName = playerName;
+    }
+
     public void SetStrategy(AIStrategy strategy)
     {
         Strategy = strategy ?? new ClosestEnemyStrategy();
@@ -101,7 +109,7 @@ public class AIUnit : MonoBehaviour
     }
 
     /// <summary>
-    /// UC-14 / UC-15: головний метод прийняття рішення ШІ для покрокового бою HoMM3
+    /// UC-11..UC-15, UC-22, UC-23: головний метод прийняття рішення ШІ для покрокового бою HoMM3
     /// </summary>
     public void MakeAutonomousDecision(List<BattleUnit> allUnits, Action onTurnComplete)
     {
@@ -115,25 +123,55 @@ public class AIUnit : MonoBehaviour
 
         if (gridManager == null) gridManager = FindAnyObjectByType<HexGridManager>();
 
-        // 1. Пошук ворожих юнітів
+        // 1. Аналіз сил на полі бою та пошук ворожих юнітів (UC-12, UC-22)
+        int myTeamPower = 0;
+        int enemyTeamPower = 0;
         List<BattleUnit> enemies = new List<BattleUnit>();
+
         foreach (var u in allUnits)
         {
-            if (u != null && u.stackSize > 0 && u.teamId != myUnit.teamId)
+            if (u == null || u.stackSize <= 0) continue;
+
+            if (u.teamId == myUnit.teamId)
             {
+                myTeamPower += u.stackSize;
+            }
+            else
+            {
+                enemyTeamPower += u.stackSize;
                 enemies.Add(u);
             }
         }
 
-        if (enemies.Count == 0)
+        // 2. ЛР4: прогін контексту через патерн Chain of Responsibility
+        battleTurnCounter++;
+        AIDecisionContext context = new AIDecisionContext(
+            OwnerPlayerName,
+            UnitName,
+            Difficulty,
+            Strategy,
+            myPower: myTeamPower,
+            enemyPower: enemyTeamPower,
+            canRecruit: false,
+            availableGold: 0,
+            unitCost: 0,
+            targets: BuildCandidates(enemies)
+        );
+
+        AIDecisionResult decision = AIManager.Instance.EvaluateDecision(battleTurnCounter, context);
+
+        // 3. Виконання ухваленого рішення
+        if (decision == null || decision.ActionType == AIActionType.Retreat || decision.ActionType == AIActionType.ExploreOrWait)
         {
+            if (decision != null && decision.ActionType == AIActionType.Retreat)
+            {
+                Debug.Log($"[AI] '{UnitName}' відступає / пропускає хід: {decision.Description}");
+            }
             onTurnComplete?.Invoke();
             return;
         }
 
-        // 2. ЛР3: вибір цілі делегується стратегії
-        TargetCandidate chosen = Strategy.ChooseTarget(BuildCandidates(enemies));
-        BattleUnit target = chosen != null ? chosen.Unit : null;
+        BattleUnit target = decision.SelectedTarget != null ? decision.SelectedTarget.Unit : null;
         if (target == null)
         {
             onTurnComplete?.Invoke();

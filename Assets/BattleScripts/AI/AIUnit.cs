@@ -205,10 +205,12 @@ public class AIUnit : MonoBehaviour
 
         // Пошук досяжних гексів з урахуванням швидкості та типу юніта (літаючий/наземний)
         var pathMap = HexPathfinding.FindReachableArea(
-            myUnit.hexCoords,
-            myUnit.data.speed,
-            myUnit.data.isFlyer,
-            blockedHexes
+        myUnit.hexCoords,
+        myUnit.data.speed,
+        myUnit.data.isFlyer,
+        blockedHexes,
+        gridManager.columns,
+        gridManager.rows
         );
 
         Vector2Int? bestAttackCoords = GetBestAttackHex(target, pathMap);

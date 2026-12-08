@@ -16,6 +16,7 @@ public class BattleUnit : MonoBehaviour
     public int currentShots;
     public int initialStackSize;
     public bool hasWaited = false;
+    public bool isDefending = false;
 
     [Header("Візуалізація")]
     public SpriteRenderer unitSprite;
@@ -66,6 +67,11 @@ public class BattleUnit : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
+        if (isDefending)
+        {
+            damage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.8f));
+        }
+
         int totalDamage = damage;
         int maxHp = (data != null && data.maxHealth > 0) ? data.maxHealth : 1;
 
@@ -91,6 +97,7 @@ public class BattleUnit : MonoBehaviour
     {
         hasWaited = false;
         remainingRetaliations = data != null ? data.retaliationsCount : 0;
+        isDefending = false;
     }
 
     public void FaceTarget(Vector3 targetPos)
@@ -174,6 +181,11 @@ public class BattleUnit : MonoBehaviour
         if (col != null) col.enabled = false;
         if (unitSprite != null) unitSprite.color = new Color(0.3f, 0.3f, 0.3f, 0.5f);
         gameObject.name += "_Corpse";
+    }
+
+    public void ApplyDefenseBuff()
+    {
+        isDefending = true;
     }
 
     public void RestoreAliveState(int newStackSize, int newHealth, Vector2Int newCoords)

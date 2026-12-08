@@ -30,7 +30,9 @@ public static class HexPathfinding
         Vector2Int start,
         int speed,
         bool isFlyer,
-        HashSet<Vector2Int> blockedHexes)
+        HashSet<Vector2Int> blockedHexes,
+        int columns,
+        int rows)
     {
         var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
         cameFrom[start] = start;
@@ -49,6 +51,9 @@ public static class HexPathfinding
 
             foreach (Vector2Int next in GetNeighbors(current))
             {
+                // Не виходимо за межі поля бою
+                if (next.x < 0 || next.x >= columns || next.y < 0 || next.y >= rows) continue;
+
                 // Наземні юніти не можуть проходити крізь перешкоди/юнітів.
                 // Літаючі юніти ігнорують перешкоди під час переміщення.
                 if (!isFlyer && blockedHexes.Contains(next)) continue;
@@ -67,10 +72,10 @@ public static class HexPathfinding
     }
 
     public static List<Vector2Int> ReconstructPath(
-    Vector2Int start,
-    Vector2Int target,
-    Dictionary<Vector2Int, Vector2Int> cameFrom,
-    bool isFlyer)
+        Vector2Int start,
+        Vector2Int target,
+        Dictionary<Vector2Int, Vector2Int> cameFrom,
+        bool isFlyer)
     {
         List<Vector2Int> path = new List<Vector2Int>();
 

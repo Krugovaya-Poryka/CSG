@@ -201,19 +201,23 @@ public class AIUnit : MonoBehaviour
             return;
         }
 
+        if (gridManager == null) gridManager = FindAnyObjectByType<HexGridManager>();
+        int columns = gridManager != null ? gridManager.columns : 15;
+        int rows = gridManager != null ? gridManager.rows : 11;
+
         HashSet<Vector2Int> blockedHexes = GetBlockedHexes(allUnits);
 
-        // Пошук досяжних гексів з урахуванням швидкості та типу юніта (літаючий/наземний)
+        // Пошук досяжних гексів з урахуванням швидкості, типу юніта та розмірів сітки
         var pathMap = HexPathfinding.FindReachableArea(
-        myUnit.hexCoords,
-        myUnit.data.speed,
-        myUnit.data.isFlyer,
-        blockedHexes,
-        gridManager.columns,
-        gridManager.rows
+            myUnit.hexCoords,
+            myUnit.data.speed,
+            myUnit.data.isFlyer,
+            blockedHexes,
+            columns,
+            rows
         );
 
-        Vector2Int? bestAttackCoords = GetBestAttackHex(target, pathMap);
+        Vector2Int? bestAttackCoords = GetBestAttackHex(target, pathMap, blockedHexes);
 
         if (bestAttackCoords.HasValue)
         {
@@ -233,7 +237,7 @@ public class AIUnit : MonoBehaviour
         else
         {
             // Якщо ворог за межами ходу — робимо крок якомога ближче до нього
-            Vector2Int? bestStep = GetBestStepTowards(target, pathMap);
+            Vector2Int? bestStep = GetBestStepTowards(target, pathMap, blockedHexes);
             if (bestStep.HasValue && bestStep.Value != myUnit.hexCoords)
             {
                 Vector2Int targetCoords = bestStep.Value;
@@ -288,7 +292,7 @@ public class AIUnit : MonoBehaviour
         return blocked;
     }
 
-    private Vector2Int? GetBestAttackHex(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap)
+    private Vector2Int? GetBestAttackHex(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap, HashSet<Vector2Int> blockedHexes)
     {
         List<Vector2Int> neighbors = HexPathfinding.GetNeighbors(target.hexCoords);
         Vector2Int? best = null;
@@ -296,7 +300,7 @@ public class AIUnit : MonoBehaviour
 
         foreach (var coords in neighbors)
         {
-            if (!pathMap.ContainsKey(coords)) continue;
+            if (!pathMap.ContainsKey(coords) || blockedHexes.Contains(coords)) continue;
 
             int dist = HexUtils.GetHexDistance(myUnit.hexCoords, coords);
             if (dist < minDist)
@@ -308,13 +312,15 @@ public class AIUnit : MonoBehaviour
         return best;
     }
 
-    private Vector2Int? GetBestStepTowards(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap)
+    private Vector2Int? GetBestStepTowards(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap, HashSet<Vector2Int> blockedHexes)
     {
         Vector2Int? best = null;
         int minDist = int.MaxValue;
 
         foreach (var pair in pathMap)
         {
+            if (pair.Key != myUnit.hexCoords && blockedHexes.Contains(pair.Key)) continue;
+
             int dist = HexUtils.GetHexDistance(pair.Key, target.hexCoords);
             if (dist < minDist)
             {

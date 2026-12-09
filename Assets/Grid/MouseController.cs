@@ -22,7 +22,7 @@ public class MouseController : MonoBehaviour
             return;
 
         Vector2 mousePosition = Mouse.current.position.ReadValue();
-        if (HeroDetailsPanel.BlocksMapInput(mousePosition))
+        if ((HeroDetailsPanel.BlocksMapInput(mousePosition) || StrategyHUD.BlocksMapInput(mousePosition)))
             return;
 
         Vector3 worldPosition =
@@ -66,7 +66,7 @@ public class MouseController : MonoBehaviour
 
             Debug.Log("TILE CLICKED: " + tile.x + ", " + tile.y);
 
-            if (!tile.walkable)
+            if (!tile.IsTraversable && tile.resource == null)
             {
                 Debug.Log("Tile is not walkable");
                 return;

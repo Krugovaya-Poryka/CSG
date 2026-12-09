@@ -28,7 +28,6 @@ public class BattleInputHandler : MonoBehaviour
     {
         if (turnManager == null || gridManager == null) return;
 
-        // Якщо немає активного юніта (бій закінчено) — вимикаємо підсвітку
         if (turnManager.activeUnit == null || turnManager.allUnits.Count == 0)
         {
             if (currentPathMap != null || currentActiveUnit != null)
@@ -40,7 +39,6 @@ public class BattleInputHandler : MonoBehaviour
             return;
         }
 
-        // При зміні активного юніта оновлюємо область ходу та підсвічування
         if (turnManager.activeUnit != currentActiveUnit && !isProcessingAction)
         {
             currentActiveUnit = turnManager.activeUnit;
@@ -49,16 +47,20 @@ public class BattleInputHandler : MonoBehaviour
 
         if (isProcessingAction) return;
 
-        // --- ОБРОБКА КЛАВІАТУРИ (Тільки для юнітів гравця teamId == 0) ---
+        // ОБРОБКА КЛАВІАТУРИ
         if (Keyboard.current != null && turnManager.activeUnit != null && turnManager.activeUnit.teamId == 0)
         {
-            // 1. Клавіша W — Перенести в кінець черги (Wait)
             if (Keyboard.current.wKey.wasPressedThisFrame)
             {
                 if (!turnManager.activeUnit.hasWaited)
                 {
-                    ClearHighlights();
-                    turnManager.WaitCurrentUnit();
+                    ExecuteAction(() =>
+                    {
+                        new WaitUnitCommand(turnManager).Execute(() =>
+                        {
+                            isProcessingAction = false;
+                        });
+                    });
                     return;
                 }
                 else
@@ -70,19 +72,19 @@ public class BattleInputHandler : MonoBehaviour
                 }
             }
 
-            // 2. Клавіша Space — Пропустити хід / Захист
             if (Keyboard.current.spaceKey.wasPressedThisFrame)
             {
-                ClearHighlights();
-                turnManager.SkipCurrentUnitTurn();
+                DispatchCommand(new DefendUnitCommand(turnManager));
                 return;
             }
         }
 
+        // Під час ходу ШІ гравець не може керувати мишею
+        if (turnManager.activeUnit.teamId != 0) return;
+
         // Обробка кліку миші
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
         {
-            // ЗАХИСТ ВІД КЛІКІВ КРІЗЬ UI: якщо курсор над кнопкою чи вікном — ігноруємо клік по гексу!
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
                 return;
@@ -102,31 +104,25 @@ public class BattleInputHandler : MonoBehaviour
                 if (clickedHex == null) clickedHex = hit.collider.GetComponent<BattleHex>();
             }
 
-            // Якщо клікнули по гексу, де стоїть юніт
             if (clickedUnit == null && clickedHex != null)
             {
                 Vector2Int hexCoords = new Vector2Int(clickedHex.x, clickedHex.y);
                 clickedUnit = GetUnitAtHex(hexCoords);
             }
 
-            // --- КЛІК ПО ВОРОГУ ---
+            // --- КЛІК ПО ВОРОГУ (ПОВНІСТЮ ПОЛІМОРФНИЙ ПІДХІД) ---
             if (clickedUnit != null && clickedUnit.teamId != turnManager.activeUnit.teamId && clickedUnit.stackSize > 0)
             {
                 BattleUnit attacker = turnManager.activeUnit;
                 int distance = HexUtils.GetHexDistance(attacker.hexCoords, clickedUnit.hexCoords);
                 bool isEnemyAdjacent = CheckIfEnemyIsAdjacent(attacker);
 
-                // 1. Дальній бій (лише якщо є постріли, НЕМАЄ ворога упритул і відстань > 1)
-                if (attacker.data.isRanged && attacker.currentShots > 0 && !isEnemyAdjacent && distance > 1)
+                // Атака безпосередньо з поточного місця
+                if (attacker.CanAttackWithoutMoving(clickedUnit, distance, isEnemyAdjacent))
                 {
-                    ExecuteAction(() => attacker.RangedAttack(clickedUnit, OnActionComplete));
+                    DispatchCommand(new AttackUnitCommand(this, attacker, clickedUnit));
                 }
-                // 2. Ближній бій упритул (дистанція = 1)
-                else if (distance == 1)
-                {
-                    ExecuteAction(() => attacker.MeleeAttack(clickedUnit, OnActionComplete));
-                }
-                // 3. Ближній бій з підходом (переміщення по сітці + удар)
+                // Атака з підходом по сітці
                 else
                 {
                     Vector2Int? attackHexCoords = GetBestAttackHex(attacker, clickedUnit);
@@ -144,11 +140,7 @@ public class BattleInputHandler : MonoBehaviour
 
                         List<GameObject> pathHexes = ConvertCoordsToGameObjects(pathCoords);
 
-                        ExecuteAction(() => {
-                            StartCoroutine(attacker.MoveAlongPath(pathHexes, targetCoords, () => {
-                                attacker.MeleeAttack(clickedUnit, OnActionComplete);
-                            }));
-                        });
+                        DispatchCommand(new AttackUnitCommand(this, attacker, clickedUnit, pathHexes, targetCoords));
                     }
                 }
             }
@@ -168,12 +160,24 @@ public class BattleInputHandler : MonoBehaviour
 
                     List<GameObject> pathHexes = ConvertCoordsToGameObjects(pathCoords);
 
-                    ExecuteAction(() => {
-                        StartCoroutine(turnManager.activeUnit.MoveAlongPath(pathHexes, targetCoords, OnActionComplete));
-                    });
+                    DispatchCommand(new MoveUnitCommand(this, turnManager.activeUnit, pathHexes, targetCoords));
                 }
             }
         }
+    }
+
+    private bool IsInsideGrid(Vector2Int coords)
+    {
+        return gridManager != null
+            && gridManager.gridArray != null
+            && coords.x >= 0 && coords.x < gridManager.columns
+            && coords.y >= 0 && coords.y < gridManager.rows;
+    }
+
+    private void DispatchCommand(IBattleCommand command)
+    {
+        if (command == null) return;
+        ExecuteAction(() => command.Execute(OnActionComplete));
     }
 
     public BattleUnit GetUnitAtHex(Vector2Int coords)
@@ -189,9 +193,11 @@ public class BattleInputHandler : MonoBehaviour
     private List<GameObject> ConvertCoordsToGameObjects(List<Vector2Int> coordsList)
     {
         List<GameObject> hexes = new List<GameObject>();
+        if (coordsList == null) return hexes;
+
         foreach (var coord in coordsList)
         {
-            if (coord.x >= 0 && coord.x < gridManager.columns && coord.y >= 0 && coord.y < gridManager.rows)
+            if (IsInsideGrid(coord))
             {
                 hexes.Add(gridManager.gridArray[coord.x, coord.y]);
             }
@@ -201,18 +207,22 @@ public class BattleInputHandler : MonoBehaviour
 
     private Vector2Int? GetBestAttackHex(BattleUnit attacker, BattleUnit target)
     {
+        if (attacker == null || target == null || !IsInsideGrid(target.hexCoords)) return null;
+
         List<Vector2Int> neighbors = HexPathfinding.GetNeighbors(target.hexCoords);
         Vector2Int? bestHex = null;
         int minDistance = int.MaxValue;
 
         foreach (var hexCoords in neighbors)
         {
-            if (hexCoords.x < 0 || hexCoords.x >= gridManager.columns ||
-                hexCoords.y < 0 || hexCoords.y >= gridManager.rows) continue;
+            if (!IsInsideGrid(hexCoords)) continue;
 
             if (currentPathMap == null || !currentPathMap.ContainsKey(hexCoords)) continue;
 
-            BattleHex stat = gridManager.gridArray[hexCoords.x, hexCoords.y].GetComponent<BattleHex>();
+            GameObject hexObj = gridManager.gridArray[hexCoords.x, hexCoords.y];
+            if (hexObj == null) continue;
+
+            BattleHex stat = hexObj.GetComponent<BattleHex>();
             if (stat == null || !stat.walkable || IsHexOccupied(hexCoords)) continue;
 
             int distToAttacker = HexUtils.GetHexDistance(attacker.hexCoords, hexCoords);
@@ -229,11 +239,11 @@ public class BattleInputHandler : MonoBehaviour
     private void HighlightMoveArea()
     {
         ClearHighlights();
-        if (currentActiveUnit.teamId == 1 || currentActiveUnit == null || currentActiveUnit.stackSize <= 0) return;
-        // ПІДСВІЧУЄМО ТІЛЬКИ ЯКЩО ХОДИТЬ ЮНІТ ГРАВЦЯ (teamId == 0)
+        if (currentActiveUnit == null || currentActiveUnit.teamId == 1 || currentActiveUnit.stackSize <= 0) return;
+
         HashSet<Vector2Int> blockedHexes = new HashSet<Vector2Int>();
 
-        BattleHex[] allHexes = FindObjectsByType<BattleHex>();
+        BattleHex[] allHexes = FindObjectsByType<BattleHex>(FindObjectsSortMode.None);
         foreach (var hex in allHexes)
         {
             if (!hex.walkable) blockedHexes.Add(new Vector2Int(hex.x, hex.y));
@@ -251,9 +261,15 @@ public class BattleInputHandler : MonoBehaviour
         bool isFlyer = currentActiveUnit.data.isFlyer;
         int speed = currentActiveUnit.data.speed;
 
-        currentPathMap = HexPathfinding.FindReachableArea(start, speed, isFlyer, blockedHexes);
+        currentPathMap = HexPathfinding.FindReachableArea(
+            start,
+            speed,
+            isFlyer,
+            blockedHexes,
+            gridManager.columns,
+            gridManager.rows
+        );
 
-        // 1. Сірі гекси під доступними порожніми клітинками для переміщення
         foreach (var hex in allHexes)
         {
             Vector2Int hexCoords = new Vector2Int(hex.x, hex.y);
@@ -266,14 +282,17 @@ public class BattleInputHandler : MonoBehaviour
             }
         }
 
-        // 2. Зелений гекс під самісіньким activeUnit
-        GameObject activeHex = gridManager.gridArray[start.x, start.y];
-        SetHexColor(activeHex, activePlayerColor);
+        if (IsInsideGrid(start))
+        {
+            GameObject activeHex = gridManager.gridArray[start.x, start.y];
+            SetHexColor(activeHex, activePlayerColor);
+        }
 
-        // 3. Червоні гекси під ворогами, яких можна атакувати
         List<BattleUnit> attackableTargets = GetAttackableTargets(currentActiveUnit);
         foreach (var target in attackableTargets)
         {
+            if (target == null || !IsInsideGrid(target.hexCoords)) continue;
+
             GameObject targetHex = gridManager.gridArray[target.hexCoords.x, target.hexCoords.y];
             SetHexColor(targetHex, enemyTargetColor);
         }
@@ -286,33 +305,16 @@ public class BattleInputHandler : MonoBehaviour
 
         bool isBlockedByEnemy = CheckIfEnemyIsAdjacent(attacker);
 
-        // Дальнобійник може стріляти, лише якщо немає ворога упритул і є набої
-        bool canShoot = attacker.data.isRanged && attacker.currentShots > 0 && !isBlockedByEnemy;
-
         foreach (var enemy in turnManager.allUnits)
         {
-            if (enemy == null || enemy.stackSize <= 0 || enemy.teamId == attacker.teamId)
+            if (enemy == null || enemy.stackSize <= 0 || enemy.teamId == attacker.teamId || !IsInsideGrid(enemy.hexCoords))
                 continue;
 
-            if (canShoot)
+            int dist = HexUtils.GetHexDistance(attacker.hexCoords, enemy.hexCoords);
+
+            if (attacker.CanAttackWithoutMoving(enemy, dist, isBlockedByEnemy) || GetBestAttackHex(attacker, enemy) != null)
             {
-                // Якщо не заблокований — бачить і може обстріляти будь-кого
                 targets.Add(enemy);
-            }
-            else
-            {
-                // Якщо заблокований або це мілішник:
-                int dist = HexUtils.GetHexDistance(attacker.hexCoords, enemy.hexCoords);
-                // 1. Ворог стоїть упритул
-                if (dist == 1)
-                {
-                    targets.Add(enemy);
-                }
-                // 2. Або ми можемо дойти до нього за цей хід для удару
-                else if (GetBestAttackHex(attacker, enemy) != null)
-                {
-                    targets.Add(enemy);
-                }
             }
         }
 
@@ -344,7 +346,7 @@ public class BattleInputHandler : MonoBehaviour
         }
     }
 
-    public void ClearHighlights()
+    private void ClearHighlights()
     {
         foreach (var pair in originalColors)
         {
@@ -384,5 +386,32 @@ public class BattleInputHandler : MonoBehaviour
             }
         }
         return false;
+    }
+
+    public void RefreshAfterLoad()
+    {
+        isProcessingAction = false;
+        currentActiveUnit = null;
+        currentPathMap = null;
+        ClearHighlights();
+
+        if (turnManager != null && gridManager != null && turnManager.activeUnit != null && turnManager.activeUnit.stackSize > 0)
+        {
+            currentActiveUnit = turnManager.activeUnit;
+            HighlightMoveArea();
+        }
+    }
+
+    public void ForceRefreshTurnHighlight()
+    {
+        currentActiveUnit = null;
+        currentPathMap = null;
+        ClearHighlights();
+
+        if (turnManager != null && gridManager != null && turnManager.activeUnit != null && turnManager.activeUnit.stackSize > 0 && !isProcessingAction)
+        {
+            currentActiveUnit = turnManager.activeUnit;
+            HighlightMoveArea();
+        }
     }
 }

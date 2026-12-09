@@ -7,11 +7,13 @@ using UnityEngine;
 /// ЛР1: власні дані (ім'я, складність), Initialize, OnDestroy, «чиста» логіка UC-22/UC-23.
 /// ЛР2: належить AIPlayer (композиція); пороги відступу беруться з AIProfile.
 /// ЛР3: вибір цілі та готовність відступати делегуються стратегії (поліморфізм).
+/// ЛР4: прийняття рішення в бою проходить через Chain of Responsibility (AIManager.EvaluateDecision).
 /// </summary>
 public class AIUnit : MonoBehaviour
 {
-    // ---------- ЛР1: власні дані об'єкта ----------
+    // ---------- ЛР1 / ЛР4: власні дані об'єкта ----------
     public string UnitName { get; private set; }
+    public string OwnerPlayerName { get; private set; }
     public AIManager.AIDifficulty Difficulty { get; private set; }
 
     // ЛР3: поточна стратегія (агрегація: належить не юніту, а його гравцеві)
@@ -20,11 +22,40 @@ public class AIUnit : MonoBehaviour
     // ---------- Залежності від колег (юніти та карта) ----------
     private BattleUnit myUnit;
     private HexGridManager gridManager;
+    private int battleTurnCounter = 0;
 
     private void Awake()
     {
-        myUnit = GetComponent<BattleUnit>();
+        ResolveMyUnit();
         gridManager = FindAnyObjectByType<HexGridManager>();
+    }
+
+    public void BindBattleUnit(BattleUnit unit)
+    {
+        if (unit != null)
+        {
+            myUnit = unit;
+        }
+    }
+
+    private void ResolveMyUnit()
+    {
+        if (myUnit != null && myUnit.data != null) return;
+
+        BattleUnit[] units = GetComponents<BattleUnit>();
+        foreach (var u in units)
+        {
+            if (u != null && u.data != null)
+            {
+                myUnit = u;
+                return;
+            }
+        }
+
+        if (myUnit == null && units.Length > 0)
+        {
+            myUnit = units[0];
+        }
     }
 
     // Заміна конструктора для MonoBehaviour: викликається менеджером після AddComponent
@@ -32,6 +63,11 @@ public class AIUnit : MonoBehaviour
     {
         UnitName = unitName;
         Difficulty = difficulty;
+    }
+
+    public void SetOwner(string playerName)
+    {
+        OwnerPlayerName = playerName;
     }
 
     public void SetStrategy(AIStrategy strategy)
@@ -53,6 +89,7 @@ public class AIUnit : MonoBehaviour
 
     public bool IsAlive()
     {
+        ResolveMyUnit();
         return myUnit != null && myUnit.stackSize > 0;
     }
 
@@ -72,11 +109,13 @@ public class AIUnit : MonoBehaviour
     }
 
     /// <summary>
-    /// UC-14 / UC-15: головний метод прийняття рішення ШІ для покрокового бою HoMM3
+    /// UC-11..UC-15, UC-22, UC-23: головний метод прийняття рішення ШІ для покрокового бою HoMM3
     /// </summary>
     public void MakeAutonomousDecision(List<BattleUnit> allUnits, Action onTurnComplete)
     {
-        if (!IsAlive())
+        ResolveMyUnit();
+
+        if (!IsAlive() || myUnit == null || myUnit.data == null)
         {
             onTurnComplete?.Invoke();
             return;
@@ -84,25 +123,55 @@ public class AIUnit : MonoBehaviour
 
         if (gridManager == null) gridManager = FindAnyObjectByType<HexGridManager>();
 
-        // 1. Пошук ворожих юнітів
+        // 1. Аналіз сил на полі бою та пошук ворожих юнітів (UC-12, UC-22)
+        int myTeamPower = 0;
+        int enemyTeamPower = 0;
         List<BattleUnit> enemies = new List<BattleUnit>();
+
         foreach (var u in allUnits)
         {
-            if (u != null && u.stackSize > 0 && u.teamId != myUnit.teamId)
+            if (u == null || u.stackSize <= 0) continue;
+
+            if (u.teamId == myUnit.teamId)
             {
+                myTeamPower += u.stackSize;
+            }
+            else
+            {
+                enemyTeamPower += u.stackSize;
                 enemies.Add(u);
             }
         }
 
-        if (enemies.Count == 0)
+        // 2. ЛР4: прогін контексту через патерн Chain of Responsibility
+        battleTurnCounter++;
+        AIDecisionContext context = new AIDecisionContext(
+            OwnerPlayerName,
+            UnitName,
+            Difficulty,
+            Strategy,
+            myPower: myTeamPower,
+            enemyPower: enemyTeamPower,
+            canRecruit: false,
+            availableGold: 0,
+            unitCost: 0,
+            targets: BuildCandidates(enemies)
+        );
+
+        AIDecisionResult decision = AIManager.Instance.EvaluateDecision(battleTurnCounter, context);
+
+        // 3. Виконання ухваленого рішення
+        if (decision == null || decision.ActionType == AIActionType.Retreat || decision.ActionType == AIActionType.ExploreOrWait)
         {
+            if (decision != null && decision.ActionType == AIActionType.Retreat)
+            {
+                Debug.Log($"[AI] '{UnitName}' відступає / пропускає хід: {decision.Description}");
+            }
             onTurnComplete?.Invoke();
             return;
         }
 
-        // 2. ЛР3: вибір цілі делегується стратегії (раніше завжди найближчий ворог)
-        TargetCandidate chosen = Strategy.ChooseTarget(BuildCandidates(enemies));
-        BattleUnit target = chosen != null ? chosen.Unit : null;
+        BattleUnit target = decision.SelectedTarget != null ? decision.SelectedTarget.Unit : null;
         if (target == null)
         {
             onTurnComplete?.Invoke();
@@ -112,41 +181,47 @@ public class AIUnit : MonoBehaviour
         int distance = HexUtils.GetHexDistance(myUnit.hexCoords, target.hexCoords);
         bool isEnemyAdjacent = CheckIfEnemyIsAdjacent(allUnits);
 
-        // --- ВАРІАНТ A: Дальній бій ---
-        if (myUnit.data.isRanged && myUnit.currentShots > 0 && !isEnemyAdjacent && distance > 1)
+        // --- ПОЛІМОРФНА АТАКА БЕЗ ПЕРЕМІЩЕННЯ (стрільба або удар впритул через базовий клас) ---
+        if (myUnit.CanAttackWithoutMoving(target, distance, isEnemyAdjacent))
         {
-            myUnit.RangedAttack(target, () => onTurnComplete?.Invoke());
+            myUnit.PerformAttack(target, () => onTurnComplete?.Invoke());
             return;
         }
 
-        // --- ВАРІАНТ Б: Ближній бій упритул ---
-        if (distance == 1)
-        {
-            myUnit.MeleeAttack(target, () => onTurnComplete?.Invoke());
-            return;
-        }
-
-        // --- ВАРІАНТ В: Переміщення по гексах + Атака або Крок убік ворога ---
+        // --- АТАКА З ПЕРЕМІЩЕННЯМ ПО ГЕКСАХ ---
         ExecuteMoveAndAttack(target, allUnits, onTurnComplete);
     }
 
     private void ExecuteMoveAndAttack(BattleUnit target, List<BattleUnit> allUnits, Action onTurnComplete)
     {
+        ResolveMyUnit();
+        if (myUnit == null || myUnit.data == null)
+        {
+            onTurnComplete?.Invoke();
+            return;
+        }
+
+        if (gridManager == null) gridManager = FindAnyObjectByType<HexGridManager>();
+        int columns = gridManager != null ? gridManager.columns : 15;
+        int rows = gridManager != null ? gridManager.rows : 11;
+
         HashSet<Vector2Int> blockedHexes = GetBlockedHexes(allUnits);
 
-        // Пошук досяжних гексів з урахуванням швидкості та типу юніта (літаючий/наземний)
+        // Пошук досяжних гексів з урахуванням швидкості, типу юніта та розмірів сітки
         var pathMap = HexPathfinding.FindReachableArea(
             myUnit.hexCoords,
             myUnit.data.speed,
             myUnit.data.isFlyer,
-            blockedHexes
+            blockedHexes,
+            columns,
+            rows
         );
 
-        Vector2Int? bestAttackCoords = GetBestAttackHex(target, pathMap);
+        Vector2Int? bestAttackCoords = GetBestAttackHex(target, pathMap, blockedHexes);
 
         if (bestAttackCoords.HasValue)
         {
-            // Рух до сусіднього з ворогом гекса + ближній удар
+            // Рух до сусіднього з ворогом гекса + поліморфний удар
             Vector2Int targetCoords = bestAttackCoords.Value;
             List<Vector2Int> pathCoords = HexPathfinding.ReconstructPath(
                 myUnit.hexCoords, targetCoords, pathMap, myUnit.data.isFlyer
@@ -156,13 +231,13 @@ public class AIUnit : MonoBehaviour
 
             StartCoroutine(myUnit.MoveAlongPath(pathHexes, targetCoords, () =>
             {
-                myUnit.MeleeAttack(target, () => onTurnComplete?.Invoke());
+                myUnit.PerformAttack(target, () => onTurnComplete?.Invoke());
             }));
         }
         else
         {
             // Якщо ворог за межами ходу — робимо крок якомога ближче до нього
-            Vector2Int? bestStep = GetBestStepTowards(target, pathMap);
+            Vector2Int? bestStep = GetBestStepTowards(target, pathMap, blockedHexes);
             if (bestStep.HasValue && bestStep.Value != myUnit.hexCoords)
             {
                 Vector2Int targetCoords = bestStep.Value;
@@ -183,7 +258,6 @@ public class AIUnit : MonoBehaviour
     }
 
     // ЛР3: перетворює ворогів на прості дані для стратегії
-    // (потужність = розмір стеку, відстань = у гексах)
     private List<TargetCandidate> BuildCandidates(List<BattleUnit> enemies)
     {
         List<TargetCandidate> list = new List<TargetCandidate>();
@@ -218,7 +292,7 @@ public class AIUnit : MonoBehaviour
         return blocked;
     }
 
-    private Vector2Int? GetBestAttackHex(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap)
+    private Vector2Int? GetBestAttackHex(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap, HashSet<Vector2Int> blockedHexes)
     {
         List<Vector2Int> neighbors = HexPathfinding.GetNeighbors(target.hexCoords);
         Vector2Int? best = null;
@@ -226,7 +300,7 @@ public class AIUnit : MonoBehaviour
 
         foreach (var coords in neighbors)
         {
-            if (!pathMap.ContainsKey(coords)) continue;
+            if (!pathMap.ContainsKey(coords) || blockedHexes.Contains(coords)) continue;
 
             int dist = HexUtils.GetHexDistance(myUnit.hexCoords, coords);
             if (dist < minDist)
@@ -238,13 +312,15 @@ public class AIUnit : MonoBehaviour
         return best;
     }
 
-    private Vector2Int? GetBestStepTowards(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap)
+    private Vector2Int? GetBestStepTowards(BattleUnit target, Dictionary<Vector2Int, Vector2Int> pathMap, HashSet<Vector2Int> blockedHexes)
     {
         Vector2Int? best = null;
         int minDist = int.MaxValue;
 
         foreach (var pair in pathMap)
         {
+            if (pair.Key != myUnit.hexCoords && blockedHexes.Contains(pair.Key)) continue;
+
             int dist = HexUtils.GetHexDistance(pair.Key, target.hexCoords);
             if (dist < minDist)
             {

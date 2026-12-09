@@ -1,0 +1,73 @@
+@startuml
+skinparam classAttributeIconSize 0
+title ЛР4: патерн Chain of Responsibility (прийняття рішень ШІ)
+
+enum AIActionType {
+  Retreat
+  Recruit
+  Attack
+  ExploreOrWait
+}
+
+class AIManager <<Singleton, Facade>> {
+  -decisionChain : AIDecisionHandler
+  +SetDecisionChain(chain : AIDecisionHandler)
+  +EvaluateDecision(turn, context) : AIDecisionResult
+}
+
+class AIUnit <<MonoBehaviour>> {
+  +OwnerPlayerName : string
+  +MakeAutonomousDecision(allUnits, onTurnComplete)
+}
+
+class AIDecisionContext <<data>> {
+  +PlayerName : string
+  +UnitName : string
+  +Difficulty : AIDifficulty
+  +Strategy : AIStrategy
+  +MyPower : int
+  +EnemyPower : int
+  +CanRecruit : bool
+  +AvailableGold : int
+  +UnitCost : int
+  +Targets : List<TargetCandidate>
+  +ForceRatio : float
+}
+
+class AIDecisionResult <<data>> {
+  +ActionType : AIActionType
+  +HandlerName : string
+  +Description : string
+  +SelectedTarget : TargetCandidate
+  +RecruitCount : int
+}
+
+abstract class AIDecisionHandler <<Handler>> {
+  -next : AIDecisionHandler
+  +SetNext(nextHandler : AIDecisionHandler) : AIDecisionHandler
+  +Handle(context : AIDecisionContext) : AIDecisionResult
+  {abstract} #TryDecide(context : AIDecisionContext) : AIDecisionResult
+  {static} +CreateDefaultChain() : AIDecisionHandler
+}
+
+class RetreatDecisionHandler <<ConcreteHandler>>
+class RecruitmentDecisionHandler <<ConcreteHandler>>
+class CombatDecisionHandler <<ConcreteHandler>>
+class ExploreOrWaitHandler <<ConcreteHandler>>
+
+AIManager o--> "1" AIDecisionHandler : запускає ланцюжок
+AIManager ..> AIDecisionContext : <<uses>>
+AIManager ..> AIDecisionResult : <<returns>>
+AIUnit ..> AIManager : викликає EvaluateDecision
+AIUnit ..> AIDecisionContext : створює
+
+AIDecisionHandler o--> "0..1" AIDecisionHandler : next
+AIDecisionHandler ..> AIDecisionContext : <<uses>>
+AIDecisionHandler ..> AIDecisionResult : <<creates>>
+AIDecisionResult --> AIActionType
+
+AIDecisionHandler <|-- RetreatDecisionHandler
+AIDecisionHandler <|-- RecruitmentDecisionHandler
+AIDecisionHandler <|-- CombatDecisionHandler
+AIDecisionHandler <|-- ExploreOrWaitHandler
+@enduml

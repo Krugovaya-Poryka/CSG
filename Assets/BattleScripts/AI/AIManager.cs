@@ -9,8 +9,7 @@ using UnityEngine;
 /// ЛР2: композиція AIManager *-- AIPlayer *-- AIUnit, пресети профілів AIManager *-- AIProfile.
 /// ЛР3: стратегії гравців, пошук через фільтри, сортування через AIUnitSorter,
 ///      збереження/відновлення стану через AIStorage (JSON або текст).
-/// Юніти тепер належать гравцям; методи ЛР1 працюють над юнітами всіх гравців,
-/// а CreateAI створює юніт у гравця за замовчуванням ("Default").
+/// ЛР4: інтеграція патерну Chain of Responsibility (AIDecisionHandler) для прийняття рішень.
 /// </summary>
 public class AIManager : MonoBehaviour
 {
@@ -400,5 +399,52 @@ public class AIManager : MonoBehaviour
     public void LogAIStatus()
     {
         Debug.Log($"[STATUS] AIManager: {players.Count} players, {GetActiveAICount()} active AI, created via manager: {totalCreated}");
+    }
+
+    // ---------- ЛР4: Chain of Responsibility ----------
+    private AIDecisionHandler decisionChain;
+
+    private AIDecisionHandler DecisionChain
+    {
+        get
+        {
+            if (decisionChain == null) decisionChain = AIDecisionHandler.CreateDefaultChain();
+            return decisionChain;
+        }
+    }
+
+    public void SetDecisionChain(AIDecisionHandler customChain)
+    {
+        decisionChain = customChain ?? AIDecisionHandler.CreateDefaultChain();
+    }
+
+    private AIPlayer ResolveOwner(string playerName, string unitName)
+    {
+        if (!string.IsNullOrEmpty(playerName) && players.TryGetValue(playerName, out AIPlayer exactOwner))
+        {
+            if (exactOwner.GetUnit(unitName) != null) return exactOwner;
+        }
+        return FindOwner(unitName);
+    }
+
+    /// <summary>
+    /// ЛР4 (UC-11, UC-12, UC-13, UC-14, UC-22, UC-23):
+    /// проганяє стан карти через ланцюжок обов'язків і фіксує результат у журналі гравця.
+    /// </summary>
+    public AIDecisionResult EvaluateDecision(int turn, AIDecisionContext context)
+    {
+        if (context == null) return null;
+
+        AIDecisionResult result = DecisionChain.Handle(context);
+        if (result == null) return null;
+
+        AIPlayer owner = ResolveOwner(context.PlayerName, context.UnitName);
+        if (owner != null)
+        {
+            owner.RecordDecision(turn, context.UnitName, result.ToString());
+        }
+
+        Debug.Log($"[DECISION] Turn {turn} | {context.PlayerName ?? "?"}/{context.UnitName} -> {result}");
+        return result;
     }
 }

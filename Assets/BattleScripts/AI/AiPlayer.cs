@@ -61,6 +61,7 @@ public class AIPlayer
 
         AIUnit unit = go.AddComponent<AIUnit>();
         unit.Initialize(unitName, difficulty);
+        unit.SetOwner(Name);          // ЛР4: прив'язка юніта до імені гравця-власника
         unit.SetStrategy(Strategy);   // ЛР3: юніт діє за стратегією свого гравця
 
         units.Add(unit);

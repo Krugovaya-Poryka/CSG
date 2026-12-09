@@ -10,9 +10,34 @@ public class TurnManager : MonoBehaviour
     private int currentUnitIndex = 0;
 
     public BattleResultUI resultUI;
-    public string playerHeroName; // Ім'я героя для описового тексту
+    public string playerHeroName;
 
     private bool isSurrendered = false;
+    public BattleInputHandler inputHandler;
+
+    private IBattleState currentState;
+    public IBattleState CurrentState => currentState;
+
+    public void SetState(IBattleState newState)
+    {
+        if (currentState != null)
+        {
+            currentState.Exit(this);
+        }
+
+        currentState = newState;
+
+        if (currentState != null)
+        {
+            currentState.Enter(this);
+        }
+    }
+
+    public void ScheduleEndTurn(float delay)
+    {
+        CancelInvoke(nameof(EndTurn));
+        Invoke(nameof(EndTurn), delay);
+    }
 
     public void StartBattle()
     {
@@ -25,6 +50,9 @@ public class TurnManager : MonoBehaviour
 
     public void StartTurn()
     {
+        // Р‘С–Р№ СѓР¶Рµ Р·Р°РєС–РЅС‡РµРЅРѕ (РїРµСЂРµРјРѕРіР°, РїРѕСЂР°Р·РєР° Р°Р±Рѕ Р·РґР°С‡Р°): РЅРѕРІС– С…РѕРґРё РЅРµ РїРѕС‡РёРЅР°С”РјРѕ
+        if (currentState is BattleEndedState) return;
+
         if (CheckBattleEnd()) return;
 
         if (currentUnitIndex >= allUnits.Count)
@@ -50,32 +78,19 @@ public class TurnManager : MonoBehaviour
 
         activeUnit = allUnits[currentUnitIndex];
 
-        if (BattleLogUI.Instance != null)
-        {
-            BattleLogUI.Instance.LogTurn(activeUnit);
-        }
+        if (inputHandler == null)
+            inputHandler = FindAnyObjectByType<BattleInputHandler>();
 
-        // =========================================================
-        // ПЕРЕВІРКА: Якщо хід належить ШІ (teamId == 1)
-        // =========================================================
         if (activeUnit.teamId == 1)
         {
-            // Отримуємо компонент AIUnit з об'єкта або з AIManager
-            AIUnit aiLogic = activeUnit.GetComponent<AIUnit>();
-
-            if (aiLogic != null && aiLogic.IsAlive())
+            SetState(new AITurnState());
+        }
+        else
+        {
+            SetState(new PlayerTurnState());
+            if (inputHandler != null)
             {
-                // ШІ автономно робить хід, а після завершення викликає EndTurn()
-                aiLogic.MakeAutonomousDecision(allUnits, () =>
-                {
-                    // Затримка перед передачею ходу для плавності анімації/логу
-                    Invoke(nameof(EndTurn), 1.0f);
-                });
-            }
-            else
-            {
-                // Якщо AIUnit не прикріплений, просто пропускаємо хід
-                EndTurn();
+                inputHandler.ForceRefreshTurnHighlight();
             }
         }
     }
@@ -98,27 +113,11 @@ public class TurnManager : MonoBehaviour
 
         if (isSurrendered || team0Count == 0 || team1Count == 0)
         {
-            activeUnit = null;
+            BattleOutcome outcome = isSurrendered
+                ? BattleOutcome.Surrender
+                : (team1Count == 0 ? BattleOutcome.Victory : BattleOutcome.Defeat);
 
-            if (resultUI != null)
-            {
-                BattleOutcome outcome;
-
-                if (isSurrendered)
-                {
-                    outcome = BattleOutcome.Surrender;
-                }
-                else if (team1Count == 0)
-                {
-                    outcome = BattleOutcome.Victory;
-                }
-                else
-                {
-                    outcome = BattleOutcome.Defeat;
-                }
-
-                resultUI.ShowResults(outcome, registeredUnits, playerHeroName);
-            }
+            SetState(new BattleEndedState(outcome));
             return true;
         }
 
@@ -149,22 +148,58 @@ public class TurnManager : MonoBehaviour
 
         activeUnit.hasWaited = true;
 
-        // Видаляємо з поточної позиції та додаємо у кінець списку
         allUnits.RemoveAt(currentUnitIndex);
         allUnits.Add(activeUnit);
 
-        // Оскільки ми видалили елемент, наступний юніт автоматично став на currentUnitIndex.
-        // Тому ми НЕ робимо currentUnitIndex++, а одразу запускаємо StartTurn().
         StartTurn();
     }
 
-    public void SkipCurrentUnitTurn()
+    public void RestoreActiveUnit(BattleUnit targetActiveUnit)
     {
-        if (activeUnit == null) return;
+        allUnits.RemoveAll(u => u == null || u.stackSize <= 0);
 
-        // Тут за бажанням можна додати +20% до захисту юніта (як у HoMM3):
-        // activeUnit.ApplyDefenseBuff();
+        if (registeredUnits != null)
+        {
+            foreach (var regUnit in registeredUnits)
+            {
+                if (regUnit != null && regUnit.stackSize > 0 && !allUnits.Contains(regUnit))
+                {
+                    allUnits.Add(regUnit);
+                }
+            }
+        }
 
-        EndTurn();
+        SortUnitsBySpeed();
+
+        if (allUnits.Count == 0)
+        {
+            activeUnit = null;
+            currentUnitIndex = 0;
+            return;
+        }
+
+        if (targetActiveUnit != null && targetActiveUnit.stackSize > 0)
+        {
+            if (!allUnits.Contains(targetActiveUnit))
+            {
+                allUnits.Add(targetActiveUnit);
+            }
+            currentUnitIndex = Mathf.Max(0, allUnits.IndexOf(targetActiveUnit));
+            activeUnit = allUnits[currentUnitIndex];
+        }
+        else
+        {
+            currentUnitIndex = 0;
+            activeUnit = allUnits[0];
+        }
+
+        if (activeUnit.teamId == 1)
+        {
+            SetState(new AITurnState());
+        }
+        else
+        {
+            SetState(new PlayerTurnState());
+        }
     }
 }

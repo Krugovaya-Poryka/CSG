@@ -4,7 +4,7 @@ public class ScrollTestRunner : MonoBehaviour
 {
     private void Start()
     {
-        Debug.Log("=== ТЕСТУВАННЯ ЛР№3: НАСЛІДУВАННЯ ТА ПОЛІМОРФІЗМ ===");
+        Debug.Log("=== ТЕСТУВАННЯ ЛР№4: МАГАЗИН СВИТКІВ (ПАТЕРН ДЕКОРАТОР) ===");
 
         // 1. Створюємо магазин із поліморфною колекцією List<MagicalScroll> та 1000 золота
         ScrollShopSystem scrollShop = new ScrollShopSystem(1000);
@@ -13,7 +13,6 @@ public class ScrollTestRunner : MonoBehaviour
         scrollShop.ShowCatalog();
 
         // 3. ДЕМОНСТРАЦІЯ ПОЛІМОРФІЗМУ
-        // Викликаємо метод UseEffect(), який по-різному працює для CombatScroll та SupportScroll
         Debug.Log("\n--- ПЕРЕВІРКА ПОЛІМОРФІЗМУ ---");
         scrollShop.TestScrollPolymorphism(0); // Бойовий свиток ("Вогняна куля")
         scrollShop.TestScrollPolymorphism(1); // Свиток підтримки ("Зцілення")
@@ -26,12 +25,30 @@ public class ScrollTestRunner : MonoBehaviour
         Debug.Log("\n--- ПЕРЕВІРКА ПОШУКУ (дешевші за 200 золота) ---");
         scrollShop.SearchScrollsByMaxPrice(200);
 
-        // 6. ЗБЕРЕЖЕННЯ ДАНИХ
-        Debug.Log("\n--- ПЕРЕВІРКА ЗБЕРЕЖЕННЯ СТАНУ ---");
-        scrollShop.SaveShopState();
+        // 6. КУПІВЛЯ СВИТКІВ В ІНВЕНТАР
+        Debug.Log("\n--- КУПІВЛЯ СВИТКІВ ---");
+        scrollShop.BuyScroll(0); // Купуємо "Зцілення" (100 золота)
+        scrollShop.BuyScroll(1); // Купуємо "Вогняна куля" (150 золота)
+        scrollShop.ShowInventory();
 
-        // 7. Стандартна покупка та завершення
-        scrollShop.BuyScroll(0);
+        // 7. ДЕМОНСТРАЦІЯ ПАТЕРНУ ДЕКОРАТОР (зачарування купленого свитка)
+        Debug.Log("\n--- ЗАЧАРУВАННЯ СВИТКА (ПАТЕРН ДЕКОРАТОР) ---");
+        scrollShop.EnchantPurchasedScroll(1, false); // Накладаємо [Посилений] (+50 золота)
+        scrollShop.EnchantPurchasedScroll(1, true);  // Накладаємо [Подвійне читання] (+100 золота)
+        scrollShop.ShowInventory();
+
+        // 8. ВИКОРИСТАННЯ ЗАЧАРОВАНОГО СВИТКА З ІНВЕНТАРЯ
+        Debug.Log("\n--- ВИКОРИСТАННЯ ЗАЧАРОВАНОГО СВИТКА ---");
+        scrollShop.UsePurchasedScroll(1);
+        scrollShop.ShowInventory();
+
+        // 9. ЗБЕРЕЖЕННЯ ТА ВІДНОВЛЕННЯ ДАНИХ
+        Debug.Log("\n--- ПЕРЕВІРКА ЗБЕРЕЖЕННЯ ТА ВІДНОВЛЕННЯ СТАНУ ---");
+        string savedState = scrollShop.SaveShopState();
+        scrollShop.LoadShopState(savedState);
+
+        // 10. Завершення роботи
+        scrollShop.CloseShop();
         scrollShop = null;
     }
 }

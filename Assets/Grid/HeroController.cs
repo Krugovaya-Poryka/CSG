@@ -90,9 +90,16 @@ public class HeroController : MonoBehaviour
     {
         if (target == null || grid == null || moving || !CanAct)
             return;
+        if(target.objective!=null && target.objective.GetComponent<MapObjectiveFootprint>()!=null) {
+            if(target.objective.IsGuarded){StrategyHUD.Notify("Defeat the guard in front of this objective first.");return;}
+            target=grid.GetTile(target.objective.gridPosition.x,target.objective.gridPosition.y);
+        }
         Debug.Log("PREVIEW: " + target.x + ", " + target.y);
         UpdateGridPosition();
 
+        if(target.pickup!=null&&target.pickup.InReach(this)) {
+            MapObject pickup=target.pickup;CancelPreview();pickup.Interact(this);return;
+        }
         MapObject encounter = target.blockingObject;
         if (encounter != null && encounter.gameObject == gameObject) return;
         if (encounter != null && pendingInteraction == encounter && previewTarget == target && encounter.InReach(this))
@@ -136,7 +143,7 @@ public class HeroController : MonoBehaviour
         {
             previewTarget = target;
             StrategyHUD.Notify(encounter is NeutralArmy neutral
-                ? "Guard strength " + neutral.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to encounter."
+                ? neutral.ArmyDescription + " — strength " + neutral.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to encounter."
                 : "Click enemy again to fight. Your strength: " + NeutralArmy.HeroStrength(this));
             return;
         }
@@ -146,7 +153,7 @@ public class HeroController : MonoBehaviour
         currentPath = path;
         pendingResource = resource;
         if (encounter is NeutralArmy guard)
-            StrategyHUD.Notify("Guard strength " + guard.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to approach and encounter.");
+            StrategyHUD.Notify(guard.ArmyDescription + " — strength " + guard.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to approach and encounter.");
 
         int points = movementPoints;
 
@@ -365,6 +372,7 @@ public class HeroController : MonoBehaviour
 
             // The entrance link takes priority even when the castle sprite is on another tile.
             MapObject mapObject = targetTile.castle;
+            if(mapObject==null)mapObject=targetTile.objective;
             if (mapObject == null)
                 mapObject = targetTile.GetComponentInChildren<MapObject>();
             if (mapObject != null)

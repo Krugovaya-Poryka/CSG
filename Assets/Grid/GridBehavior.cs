@@ -8,6 +8,10 @@ public partial class GridBehavior : MonoBehaviour
     public int nextTeamId = 0;
     public GameObject heroPrefab;
     public GameObject resourcePrefab;
+    public UnitData startingMeleeUnit;
+    public UnitData startingRangedUnit;
+    public UnitData neutralEliteUnit;
+    public Sprite heroMapSprite;
     
     [System.Serializable]
     public class CastleInfo
@@ -36,6 +40,9 @@ public partial class GridBehavior : MonoBehaviour
     // Recover cleared Inspector references in Play Mode without editing the scene.
     private void LoadDefaultPrefabs()
     {
+        if (neutralEliteUnit == null) neutralEliteUnit = UnityEditor.AssetDatabase.LoadAssetAtPath<UnitData>("Assets/Data/castleUnitsStats/angelData.asset");
+        if (startingMeleeUnit == null) startingMeleeUnit = UnityEditor.AssetDatabase.LoadAssetAtPath<UnitData>("Assets/Data/castleUnitsStats/spearmanData.asset");
+        if (startingRangedUnit == null) startingRangedUnit = UnityEditor.AssetDatabase.LoadAssetAtPath<UnitData>("Assets/Data/castleUnitsStats/archerData.asset");
         if (gridPrefab == null)
             gridPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Grid/Atile.prefab");
         if (heroPrefab == null)
@@ -116,6 +123,18 @@ public partial class GridBehavior : MonoBehaviour
     private void GenerateGrid()
     {
         MapGenerationPlan plan = Strategy.Generate(columns, rows, castles, seed);
+        if(plan.sites.Count==0) {
+            var sites=new HeroesZoneGenerationStrategy(teamCount).Generate(columns,rows,castles,seed);
+            // Simple retains its Perlin wilderness; the same safe starts/sites and roads are required for playability.
+            plan.sites.AddRange(sites.sites);
+            for(int x=0;x<columns;x++)for(int y=0;y<rows;y++)
+                if(sites.terrain[x,y]==GridStat.TileType.Road||sites.terrain[x,y]==GridStat.TileType.Grass)plan.terrain[x,y]=sites.terrain[x,y];
+            foreach(var site in plan.sites)for(int x=-1;x<=site.size.x;x++)for(int y=-1;y<=site.size.y;y++) {
+                var p=site.bottomLeft+new Vector2Int(x,y);
+                bool body=x>=0&&x<site.size.x&&y>=0&&y<site.size.y&&p!=site.position;
+                if(body||plan.terrain[p.x,p.y]!=GridStat.TileType.Road)plan.Paint(p.x,p.y,GridStat.TileType.Grass);
+            }
+        }
         for (int x = 0; x < columns; x++)
             for (int y = 0; y < rows; y++)
             {
@@ -133,7 +152,7 @@ public partial class GridBehavior : MonoBehaviour
             PlaceCastle(position.x, position.y, i < teamCount ? i : -1);
             if (i < teamCount) SpawnHero(castleInfos[i], i);
         }
-        PopulateAdventure();
+        PopulateAdventure(plan);
         UpdateAllTileSprites();
     }
 
@@ -172,10 +191,14 @@ public partial class GridBehavior : MonoBehaviour
         hero.teamId = teamId;
         hero.gridX = spawnTile.x; hero.gridY = spawnTile.y;
         heroObject.AddComponent<HeroEncounter>().BindPosition();
-        heroObject.GetComponent<SpriteRenderer>().color = TeamColors.Get(teamId);
+        heroObject.AddComponent<HeroMapAppearance>().Bind(heroMapSprite,teamId);
         HeroInventoryDemo demo = heroObject.GetComponent<HeroInventoryDemo>();
         if (demo != null) demo.enabled = false;
-        if (hero.army != null) hero.army.heroName = "Hero " + (teamId + 1);
+        if (hero.army == null) hero.army = heroObject.GetComponent<HeroArmy>() ?? heroObject.AddComponent<HeroArmy>();
+        hero.army.heroName = "Hero " + (teamId + 1);
+        hero.army.slots = new ArmySlot[7];
+        hero.army.slots[0] = new ArmySlot { unitData = startingMeleeUnit, count = 8 };
+        hero.army.slots[1] = new ArmySlot { unitData = startingRangedUnit, count = 4 };
         if (TeamManager.Instance != null)
             TeamManager.Instance.RegisterHero(hero);
     }
@@ -222,7 +245,9 @@ public partial class GridBehavior : MonoBehaviour
         if (castle != null)
         {
             castle.teamId = teamId;
-            TeamColors.Tint(castle.gameObject, teamId);
+            var renderer=castle.GetComponent<SpriteRenderer>();
+            if(renderer!=null){renderer.color=Color.white;renderer.sortingOrder=15;}
+            OwnershipMarker.Set(castle.gameObject, teamId);
             castle.gridPosition = entrance;
             castle.entrance = GetTile(entrance.x, entrance.y);
             if (castle.entrance != null)

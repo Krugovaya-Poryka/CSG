@@ -12,6 +12,7 @@ public abstract class MapObject : MonoBehaviour
         GridStat target = hero.grid.GetTile(gridPosition.x, gridPosition.y);
         GridStat from = hero.grid.GetTile(hero.gridX, hero.gridY);
         if (target == null || from == null) return false;
+        if(GetComponent<MapObjectiveFootprint>()!=null)return from==target;
         if (from == target) return !BlocksMovement;
         return hero.grid.GetNeighbours(target).Contains(from);
     }

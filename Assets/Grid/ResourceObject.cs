@@ -63,7 +63,8 @@ public class ResourceObject : MapObject
         if (renderer != null && sprite != null)
         {
             renderer.sprite = sprite;
-            renderer.sortingOrder = 3;
+            renderer.sortingOrder = 6;
+            GroundShadow.Ensure(renderer);
         }
         gameObject.name = ResourceCatalog.GetName(resourceType);
     }

@@ -18,7 +18,7 @@ public sealed class HeroesZoneGenerationStrategy : IMapGenerationStrategy
                 if (dx != 1 || dy != 0) footprints.Add(castle + new Vector2Int(dx,dy));
         // Coherent lakes and rocky ridges occupy the wilderness between clearings.
         Ellipse(plan, new Vector2Int(width * 3 / 4 + random.Next(-2,3), height / 3), Mathf.Max(2,width/10), Mathf.Max(2,height/8), GridStat.TileType.Water);
-        Ellipse(plan, new Vector2Int(width / 3, height * 2 / 3 + random.Next(-2,3)), Mathf.Max(2,width/11), Mathf.Max(3,height/7), GridStat.TileType.Mountain);
+        random.Next(-2,3); // Keep the established seed stream; rocky regions are disabled at the user's request.
         Vector2Int hub = new Vector2Int(width/2 + random.Next(-1,2), height/2 + random.Next(-1,2));
         plan.neutralCenters.Add(hub);
         int radius = Mathf.Max(6, width / 5);
@@ -30,26 +30,74 @@ public sealed class HeroesZoneGenerationStrategy : IMapGenerationStrategy
             Ellipse(plan, center, Mathf.Max(4,width/10), Mathf.Max(3,height/12), GridStat.TileType.Grass);
         foreach (Vector2Int castle in plan.castles)
             Ellipse(plan, castle + new Vector2Int(1,-1), Mathf.Max(5,width/7), Mathf.Max(5,height/8), GridStat.TileType.Grass);
-        foreach (Vector2Int castle in plan.castles)
-            Connect(plan, castle + new Vector2Int(1,0), hub, footprints);
-        foreach (Vector2Int center in plan.neutralCenters) Connect(plan, center, hub, footprints);
-        // A deterministic ring of distinct guarded sites, rather than uniform scatter.
-        var used = new HashSet<Vector2Int>(footprints);
-        foreach (Vector2Int castle in plan.castles)
-            for (int dx=-3; dx<=5; dx++) for (int dy=-3; dy<=5; dy++) used.Add(castle+new Vector2Int(dx,dy));
-        int siteCount = Mathf.Max(5, teams + width/16);
-        for (int i=0; i<siteCount; i++)
-        {
-            float angle = (i * Mathf.PI * 2 / siteCount) + .35f;
-            Vector2Int desired = hub + new Vector2Int(Mathf.RoundToInt(Mathf.Cos(angle)*(radius-2)), Mathf.RoundToInt(Mathf.Sin(angle)*(radius-2)));
-            AddSite(plan, desired, (MapGenerationPlan.SiteKind)(i%4), hub, used, footprints, random, i);
+        var used = new HashSet<Vector2Int>();
+        for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)used.Add(hub+new Vector2Int(x,y));
+        foreach(var castle in plan.castles)
+            for(int x=-2;x<=4;x++)for(int y=-2;y<=4;y++)used.Add(castle+new Vector2Int(x,y));
+        // Reserve all large destinations before any road is carved.
+        for(int team=0;team<teams;team++) {
+            Vector2Int castle=plan.castles[team];
+            int direction=castle.x<width/2?1:-1;
+            AddSite(plan,castle+new Vector2Int(direction*5,-1),MapGenerationPlan.SiteKind.Mine,used,footprints,random,team,0,1);
+            Vector2Int weak=castle+new Vector2Int(direction*6,castle.y<height/2?5:-6);
+            AddSite(plan,weak,team%2==0?MapGenerationPlan.SiteKind.Treasure:MapGenerationPlan.SiteKind.Cache,
+                used,footprints,random,-1,14+random.Next(4),1);
         }
-        // Reward pockets in the side clearings give a reason to take the side roads.
-        for (int i=1;i<plan.neutralCenters.Count;i++)
-            AddSite(plan, plan.neutralCenters[i]+Vector2Int.right*2, i==1 ? MapGenerationPlan.SiteKind.Mine : MapGenerationPlan.SiteKind.Artifact,
-                hub, used, footprints, random, siteCount+i);
-        RepairRoadConnections(plan,footprints);
+        int siteCount=Mathf.Max(5,teams+width/16);
+        var kinds=new[]{MapGenerationPlan.SiteKind.Mine,MapGenerationPlan.SiteKind.Artifact,MapGenerationPlan.SiteKind.Treasure,MapGenerationPlan.SiteKind.Cache,MapGenerationPlan.SiteKind.Shrine,MapGenerationPlan.SiteKind.Well};
+        for(int i=0;i<siteCount;i++) {
+            float angle=i*Mathf.PI*2/siteCount+.35f;
+            Vector2Int desired=hub+new Vector2Int(Mathf.RoundToInt(Mathf.Cos(angle)*(radius-1)),Mathf.RoundToInt(Mathf.Sin(angle)*(radius-1)));
+            bool strong=i%3==1;
+            AddSite(plan,desired,kinds[i%kinds.Length],used,footprints,random,-1,(strong?48:29)+random.Next(7)+(width-32)/8,strong?3:2);
+        }
+        for(int i=1;i<plan.neutralCenters.Count;i++)
+            AddSite(plan,plan.neutralCenters[i]+Vector2Int.right*2,i==1?MapGenerationPlan.SiteKind.Mine:MapGenerationPlan.SiteKind.Shrine,
+                used,footprints,random,-1,36+random.Next(6)+(width-32)/8,2);
+        // Roads connect castles and neutral regions, never a structure's doorway/guard apron.
+        var roadBlocked=new HashSet<Vector2Int>(footprints);
+        foreach(var site in plan.sites) {
+            roadBlocked.Add(site.position);roadBlocked.Add(site.guardPosition);roadBlocked.Add(site.guardPosition+Vector2Int.down);
+            plan.Paint(site.position.x,site.position.y,GridStat.TileType.Grass);
+            plan.Paint(site.guardPosition.x,site.guardPosition.y,GridStat.TileType.Grass);
+        }
+        foreach(var castle in plan.castles)Connect(plan,castle+Vector2Int.right,hub,roadBlocked);
+        foreach(var center in plan.neutralCenters)if(!roadBlocked.Contains(center))Connect(plan,center,hub,roadBlocked);
+        RepairRoadConnections(plan,roadBlocked);
+        foreach(var site in plan.sites)CarveGrassApproach(plan,site.guardPosition,footprints);
+        for(int pass=0;pass<2;pass++) {
+            var thin=new List<Vector2Int>();
+            for(int x=1;x<width-1;x++)for(int y=1;y<height-1;y++)if(plan.terrain[x,y]==GridStat.TileType.Forest){
+                int mask=0,count=0;
+                for(int i=0;i<4;i++)if(plan.terrain[x+Directions[i].x,y+Directions[i].y]==GridStat.TileType.Forest){mask|=1<<i;count++;}
+                if(count<=1||mask==5||mask==10)thin.Add(new Vector2Int(x,y));
+            }
+            foreach(var p in thin)plan.Paint(p.x,p.y,GridStat.TileType.Grass);
+        }
+        var isolated=new List<Vector2Int>();
+        for(int x=1;x<width-1;x++)for(int y=1;y<height-1;y++) {
+            var type=plan.terrain[x,y];if(type!=GridStat.TileType.Mountain&&type!=GridStat.TileType.Water)continue;
+            bool connected=false;foreach(var d in Directions)if(plan.terrain[x+d.x,y+d.y]==type)connected=true;
+            if(!connected)isolated.Add(new Vector2Int(x,y));
+        }
+        foreach(var p in isolated)plan.Paint(p.x,p.y,GridStat.TileType.Grass);
         return plan;
+    }
+    private static void CarveGrassApproach(MapGenerationPlan plan,Vector2Int start,HashSet<Vector2Int> blocked)
+    {
+        var open=new SortedDictionary<int,Queue<Vector2Int>>();var costs=new Dictionary<Vector2Int,int>();var parent=new Dictionary<Vector2Int,Vector2Int>();
+        open[0]=new Queue<Vector2Int>();open[0].Enqueue(start);costs[start]=0;Vector2Int end=start;bool found=false;
+        while(open.Count>0){int priority=0;Queue<Vector2Int> bucket=null;foreach(var pair in open){priority=pair.Key;bucket=pair.Value;break;}
+            var point=bucket.Dequeue();if(bucket.Count==0)open.Remove(priority);if(costs[point]!=priority)continue;
+            if(plan.terrain[point.x,point.y]==GridStat.TileType.Road){end=point;found=true;break;}
+            foreach(var d in Directions){var next=point+d;if(next.x<1||next.y<1||next.x>=plan.Width-1||next.y>=plan.Height-1||blocked.Contains(next))continue;
+                var type=plan.terrain[next.x,next.y];int value=priority+(type==GridStat.TileType.Grass||type==GridStat.TileType.Road?1:type==GridStat.TileType.Water?30:8);
+                if(costs.TryGetValue(next,out int old)&&old<=value)continue;costs[next]=value;parent[next]=point;if(!open.TryGetValue(value,out var q)){q=new Queue<Vector2Int>();open[value]=q;}q.Enqueue(next);
+            }
+        }
+        if(!found)throw new System.InvalidOperationException("No grass approach for objective");
+        for(var point=end;point!=start;point=parent[point])if(plan.terrain[point.x,point.y]!=GridStat.TileType.Road)plan.Paint(point.x,point.y,GridStat.TileType.Grass);
+        plan.Paint(start.x,start.y,GridStat.TileType.Grass);
     }
     private static readonly Vector2Int[] Directions={Vector2Int.up,Vector2Int.right,Vector2Int.down,Vector2Int.left};
     private static void RepairRoadConnections(MapGenerationPlan plan,HashSet<Vector2Int> blocked)
@@ -103,7 +151,7 @@ public sealed class HeroesZoneGenerationStrategy : IMapGenerationStrategy
         var path = new List<Vector2Int>();
         Vector2Int point=from;
         path.Add(point);
-        // Castle entrances must first step south, outside their footprint.
+        // Castle/object entrances first step south, outside their footprint.
         if(footprints.Contains(point+Vector2Int.up)) { point+=Vector2Int.down;path.Add(point); }
         int roadY=point.y;
         bool horizontalBlocked=false;
@@ -151,30 +199,32 @@ public sealed class HeroesZoneGenerationStrategy : IMapGenerationStrategy
         foreach(Vector2Int p in path) if(!footprints.Contains(p)) plan.Paint(p.x,p.y,GridStat.TileType.Road);
     }
 
-    private static void AddSite(MapGenerationPlan plan, Vector2Int desired, MapGenerationPlan.SiteKind kind, Vector2Int hub,
-        HashSet<Vector2Int> used, HashSet<Vector2Int> footprints, System.Random random, int index)
+    private static void AddSite(MapGenerationPlan plan,Vector2Int desired,MapGenerationPlan.SiteKind kind,
+        HashSet<Vector2Int> used,HashSet<Vector2Int> blocked,System.Random random,int startingTeam,int strength,int tier)
     {
-        // Search a free pocket with room for the objective and its guard immediately south.
-        for(int radius=0;radius<plan.Width;radius++) for(int dx=-radius;dx<=radius;dx++) for(int dy=-radius;dy<=radius;dy++) {
+        Vector2Int size=new Vector2Int(3,3);
+        // Search deterministically for space for the structure, its entrance and guard apron.
+        for(int radius=0;radius<plan.Width;radius++)for(int dx=-radius;dx<=radius;dx++)for(int dy=-radius;dy<=radius;dy++) {
             if(Mathf.Abs(dx)+Mathf.Abs(dy)!=radius)continue;
-            Vector2Int position=desired+new Vector2Int(dx,dy), guard=position+Vector2Int.down;
-            if(position.x<2||position.y<3||position.x>=plan.Width-2||position.y>=plan.Height-2||used.Contains(position)||used.Contains(guard))continue;
-            // Avoid footprints and leave the existing main roads unobstructed.
-            if(footprints.Contains(position)||footprints.Contains(guard)||plan.terrain[position.x,position.y]==GridStat.TileType.Road||plan.terrain[guard.x,guard.y]==GridStat.TileType.Road)continue;
-            // A reward pocket must never erase a previously connected road segment.
-            for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)
-                if(plan.terrain[position.x+x,position.y+y]!=GridStat.TileType.Road)
-                    plan.Paint(position.x+x,position.y+y,GridStat.TileType.Grass);
-            var blocked = new HashSet<Vector2Int>(footprints) { position };
-            Connect(plan,guard,hub,blocked);
-            plan.Paint(position.x,position.y,GridStat.TileType.Grass);
-            plan.Paint(guard.x,guard.y,GridStat.TileType.Grass);
-            float distance=float.MaxValue;
-            for(int team=0;team<Mathf.Min(4,plan.castles.Count);team++)distance=Mathf.Min(distance,Vector2Int.Distance(position,plan.castles[team]));
-            int tier=Mathf.Max(1,Mathf.RoundToInt(distance/6f));
-            plan.sites.Add(new MapGenerationPlan.Site { position=position,guardPosition=guard,kind=kind,tier=tier,strength=10+tier*3+random.Next(3) });
-            for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++)used.Add(position+new Vector2Int(x,y));
+            Vector2Int entrance=desired+new Vector2Int(dx,dy),origin=entrance-Vector2Int.right,guard=entrance+Vector2Int.down;
+            if(origin.x<1||origin.y<2||origin.x+size.x>=plan.Width-1||origin.y+size.y>=plan.Height-1)continue;
+            bool free=true;
+            for(int x=-1;x<=size.x;x++)for(int y=-1;y<=size.y;y++)if(used.Contains(origin+new Vector2Int(x,y)))free=false;
+            for(int x=-1;x<=size.x;x++)for(int y=-1;y<=size.y;y++) {
+                var type=plan.terrain[origin.x+x,origin.y+y];
+                if(type==GridStat.TileType.Water||type==GridStat.TileType.Mountain)free=false;
+            }
+            if(!free)continue;
+            for(int x=-1;x<=size.x;x++)for(int y=-1;y<=size.y;y++) {
+                var point=origin+new Vector2Int(x,y);used.Add(point);plan.Paint(point.x,point.y,GridStat.TileType.Grass);
+            }
+            for(int x=0;x<size.x;x++)for(int y=0;y<size.y;y++) {
+                var point=origin+new Vector2Int(x,y);if(point!=entrance)blocked.Add(point);
+            }
+            plan.sites.Add(new MapGenerationPlan.Site {position=entrance,guardPosition=guard,bottomLeft=origin,size=size,
+                kind=kind,strength=strength,tier=tier,startingTeam=startingTeam});
             return;
         }
+        throw new System.InvalidOperationException("No free footprint for "+kind+" at "+desired);
     }
 }

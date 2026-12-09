@@ -1,0 +1,16 @@
+Adventure objectives — artist-made assets
+
+Mine: Pixel Frog, Tiny Swords (Update 010), Resources/Gold Mine/GoldMine_Inactive.png.
+Shrine tower: Pixel Frog, Tiny Swords (Update 010), Factions/Knights/Buildings/Tower/Tower_Blue.png.
+Treasure hut: Pixel Frog, Tiny Swords (Update 010), Factions/Goblins/Buildings/Wood_House/Goblin_House.png.
+Source: https://pixelfrog-assets.itch.io/tiny-swords
+License: the explicitly labelled "TS_old version_CC0 Licensed" download, downloaded from the creator on 2026-12-09. CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+Adaptations: static sprite extraction, transparent padding and nearest-neighbor resizing for three-tile map structures. Original castle sprite and prefab scale are retained.
+
+Artifact blade: W_Sword007.png. Experience book: I_Book.png.
+Artist: Henrique Lazarini / 7Soul1. CC0 1.0.
+Source: https://opengameart.org/content/496-pixel-art-icons-for-medievalfantasy-rpg
+Adaptations: trimmed transparent bounds, nearest-neighbor resizing and centered 32x32 transparent canvas.
+
+Neutral armies use their actual existing HeroArmy slot's UnitData.idleSprite. Main heroes use the user's already-imported Heroes Adventure sheet. No external neutral-unit or hero artwork is added. Existing third-party artwork remains subject to its original rights; this file does not relicense it.
+No AI-generated artwork is included in these objective or pickup replacements.

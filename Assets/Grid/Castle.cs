@@ -35,7 +35,7 @@ public class Castle : TeamOwnedObject
         if (hero.teamId != teamId)
         {
             teamId = hero.teamId;
-            TeamColors.Tint(gameObject, teamId);
+            OwnershipMarker.Set(gameObject, teamId);
             StrategyHUD.Notify("Castle captured by Team " + teamId);
             if (TeamManager.Instance != null)
                 TeamManager.Instance.RegisterCastle(this);

@@ -28,7 +28,7 @@ public class Mine : TeamOwnedObject
         if (TeamManager.Instance != null)
             TeamManager.Instance.RegisterMine(this);
 
-        TeamColors.Tint(gameObject, teamId);
+        OwnershipMarker.Set(gameObject, teamId);
         if (captured) StrategyHUD.Notify("Captured " + resourceType + " mine: +" + income + " each turn");
         Debug.Log(captured ? "Mine.Interact: Mine captured!" : "Mine.Interact: Visited own mine", this);
     }

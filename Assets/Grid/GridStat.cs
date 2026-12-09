@@ -16,6 +16,8 @@ public class GridStat : MonoBehaviour
     [System.NonSerialized] public Castle castle;
     [System.NonSerialized] public ResourceObject resource;
     [SerializeField] public MapObject blockingObject;
+    [SerializeField] public MapObject objective;
+    [SerializeField] public AdventureReward pickup;
     public bool IsTraversable => walkable && (resource == null || resource.IsCollected) && blockingObject == null;
 
     public enum TileType
@@ -109,7 +111,7 @@ public class GridStat : MonoBehaviour
                 canCastleSpawn = true;
                 if (grassSprites.Length > 0)
                     spriteRenderer.sprite =
-                        grassSprites[Variation(grassSprites.Length)];
+                        AdventureTerrainSprites.Grass != null ? AdventureTerrainSprites.Grass : grassSprites[0];
 
                 break;
 
@@ -165,206 +167,11 @@ public class GridStat : MonoBehaviour
 
     public void UpdateSpriteByNeighbours()
     {
-        if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
-        if (tileType == TileType.Mountain) spriteRenderer.sprite = MountainTerrainSprites.Get(this);
-        if (tileType == TileType.Water)
-        {
-            UpdateWaterSprite();
-        }
-
-        if (tileType == TileType.Forest)
-        {
-            UpdateForestSprite();
-        }
-        if (tileType == TileType.Road)
-        {
-            UpdateRoadSprite();
-        }
-        
-    }
-    
-    private void UpdateRoadSprite()
-    {
-        int mask = (Same(x, y + 1, TileType.Road) ? 1 : 0) |
-            (Same(x + 1, y, TileType.Road) ? 2 : 0) |
-            (Same(x, y - 1, TileType.Road) ? 4 : 0) |
-            (Same(x - 1, y, TileType.Road) ? 8 : 0);
-        switch (mask) {
-            case 1: case 4: case 5: spriteRenderer.sprite = roadTop; break;
-            case 2: case 8: case 10: case 0: spriteRenderer.sprite = roadCenter; break;
-            case 3: spriteRenderer.sprite = roadTopRight; break;
-            case 6: spriteRenderer.sprite = roadBottomRight; break;
-            case 9: spriteRenderer.sprite = roadTopLeft; break;
-            case 12: spriteRenderer.sprite = roadBottomLeft; break;
-            case 7: spriteRenderer.sprite = roadBottomTopRight; break;
-            case 11: spriteRenderer.sprite = roadTopLeftRight; break;
-            case 13: spriteRenderer.sprite = roadBottomTopLeft; break;
-            case 14: spriteRenderer.sprite = roadBottomLeftRight; break;
-            case 15: spriteRenderer.sprite = roadBottomTopLeftRight; break;
-        }
+        if(spriteRenderer==null)spriteRenderer=GetComponent<SpriteRenderer>();
+        if(tileType==TileType.Mountain)spriteRenderer.sprite=MountainTerrainSprites.Get(this);
+        else if(tileType==TileType.Forest||tileType==TileType.Water||tileType==TileType.Road)spriteRenderer.sprite=AdventureTerrainSprites.Get(this);
     }
 
-    private bool Same(int checkX, int checkY, TileType type)
-    {
-        GridStat neighbour = grid != null ? grid.GetTile(checkX, checkY) : null;
-        return neighbour != null && neighbour.tileType == type;
-    }
-
-    private void UpdateWaterSprite()
-    {
-        bool grassTop = CheckTile(x, y + 1, TileType.Water);
-        bool grassBottom = CheckTile(x, y - 1, TileType.Water);
-        bool grassLeft = CheckTile(x - 1, y, TileType.Water);
-        bool grassRight = CheckTile(x + 1, y, TileType.Water);
-        bool grassTopRight = CheckTile(x + 1, y + 1, TileType.Water);
-        bool grassTopLeft = CheckTile(x - 1, y + 1, TileType.Water);
-        bool grassBottomRight = CheckTile(x + 1, y - 1, TileType.Water);
-        bool grassBottomLeft = CheckTile(x - 1, y - 1, TileType.Water);
-
-
-
-
-        if (grassTop && grassLeft)
-        {
-            spriteRenderer.sprite = waterTopLeft;
-            return;
-        }
-
-        if (grassTop && grassRight)
-        {
-            spriteRenderer.sprite = waterTopRight;
-            return;
-        }
-
-        if (grassBottom && grassLeft)
-        {
-            spriteRenderer.sprite = waterBottomLeft;
-            return;
-        }
-
-        if (grassBottom && grassRight)
-        {
-            spriteRenderer.sprite = waterBottomRight;
-            return;
-        }
-
-        if (grassTop)
-        {
-            spriteRenderer.sprite = waterTop;
-            return;
-        }
-
-        if (grassBottom)
-        {
-            spriteRenderer.sprite = waterBottom;
-            return;
-        }
-
-        if (grassLeft)
-        {
-            spriteRenderer.sprite = waterLeft;
-            return;
-        }
-
-        if (grassRight)
-        {
-            spriteRenderer.sprite = waterRight;
-            return;
-        }
-        if (grassTopRight)
-        {
-            spriteRenderer.sprite = waterDiagonalTopRight;
-            return;
-        }
-
-        if (grassTopLeft)
-        {
-            spriteRenderer.sprite = waterDiagonalTopLeft;
-            return;
-        }
-
-        if (grassBottomRight)
-        {
-            spriteRenderer.sprite = waterDiagonalBottomRight;
-            return;
-        }
-
-        if (grassBottomLeft)
-        {
-            spriteRenderer.sprite = waterDiagonalBottomLeft;
-            return;
-        }
-        
-        spriteRenderer.sprite = waterCenter;
-    }
-    
-    
-    private void UpdateForestSprite()
-    {
-        bool emptyTop = CheckTile(x, y + 1, TileType.Forest);
-        bool emptyBottom = CheckTile(x, y - 1, TileType.Forest);
-        bool emptyLeft = CheckTile(x - 1, y, TileType.Forest);
-        bool emptyRight = CheckTile(x + 1, y, TileType.Forest);
-
-        if (emptyRight && emptyBottom && emptyLeft && emptyTop)
-        {
-            spriteRenderer.sprite = forestTree;
-            return;
-        }
-        
-        if (emptyTop && emptyRight)
-        {
-            spriteRenderer.sprite = forestTopRight;
-            return;
-        }
-
-        if (emptyBottom && emptyRight)
-        {
-            spriteRenderer.sprite = forestBottomRight;
-            return;
-        }
-
-        if (emptyTop && emptyLeft)
-        {
-            spriteRenderer.sprite = forestTopLeft;
-            return;
-        }
-
-        if (emptyBottom && emptyLeft)
-        {
-            spriteRenderer.sprite =  forestBottomLeft;
-            return;
-        }
-
-        if (emptyTop)
-        {
-            spriteRenderer.sprite = forestTop;
-            return;
-        }
-
-        if (emptyBottom)
-        {
-            spriteRenderer.sprite = forestBottom;
-            return;
-        }
-
-        if (emptyLeft)
-        {
-            spriteRenderer.sprite = forestLeft;
-            return;
-        }
-
-        if (emptyRight)
-        {
-            spriteRenderer.sprite = forestRight;
-            return;
-        }
-
-
-
-        spriteRenderer.sprite = forestCenter;
-    }
-    
     public bool CheckTile(int checkX, int checkY, TileType tile)
     {
         GridStat neighbour = grid.GetTile(checkX, checkY);

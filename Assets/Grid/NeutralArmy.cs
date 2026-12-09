@@ -3,6 +3,14 @@ using UnityEngine;
 // Isolated overworld fallback: BattleSetup currently has no return/result handoff.
 public class NeutralArmy : MapObject
 {
+    public HeroArmy army;
+    public ArmySlot DisplayStack {
+        get {
+            if(army!=null&&army.slots!=null)foreach(var slot in army.slots)if(slot.unitData!=null&&slot.count>0)return slot;
+            return default;
+        }
+    }
+    public string ArmyDescription => DisplayStack.unitData!=null ? DisplayStack.unitData.unitName+" x"+DisplayStack.count : "Neutral army";
     [Min(1)] public int strength = 8;
     [SerializeField] private bool defeated;
     public bool Defeated => defeated;

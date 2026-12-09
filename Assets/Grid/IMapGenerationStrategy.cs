@@ -11,9 +11,10 @@ public interface IMapGenerationStrategy
 public sealed class MapGenerationPlan
 {
     public readonly GridStat.TileType[,] terrain;
-    public enum SiteKind { Mine, Artifact, Treasure, Cache, Passage }
+    public enum SiteKind { Mine, Artifact, Treasure, Cache, Passage, Shrine, Well }
     public struct Site {
-        public Vector2Int position, guardPosition;
+        public Vector2Int position, guardPosition, bottomLeft, size;
+        public int startingTeam;
         public SiteKind kind;
         public int strength, tier;
     }

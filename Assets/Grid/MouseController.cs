@@ -51,7 +51,10 @@ public class MouseController : MonoBehaviour
                     return;
                 Debug.Log("HERO SELECTED: " + hero.name);
 
-                HeroSelectionManager.Instance.SelectHero(hero);
+                if (hero.teamId == HeroSelectionManager.Instance.currentTeamId)
+                    HeroSelectionManager.Instance.SelectHero(hero);
+                else if (HeroSelectionManager.Instance.selectedHero != null && hero.grid != null)
+                    HeroSelectionManager.Instance.ClickTile(hero.grid.GetTile(hero.gridX, hero.gridY));
                 return;
             }
         }
@@ -66,7 +69,7 @@ public class MouseController : MonoBehaviour
 
             Debug.Log("TILE CLICKED: " + tile.x + ", " + tile.y);
 
-            if (!tile.IsTraversable && tile.resource == null)
+            if (!tile.IsTraversable && tile.resource == null && tile.blockingObject == null)
             {
                 Debug.Log("Tile is not walkable");
                 return;

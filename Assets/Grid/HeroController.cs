@@ -9,6 +9,11 @@ public class HeroController : MonoBehaviour
     
     private GridStat previewTarget;
     private ResourceObject pendingResource;
+    private MapObject pendingInteraction;
+    public int experience;
+    public bool IsMoving => moving;
+    public bool CanAct => HeroSelectionManager.Instance != null && HeroSelectionManager.Instance.currentTeamId == teamId &&
+        (TeamManager.Instance == null || TeamManager.Instance.winningTeamId < 0) && grid != null && grid.MatchStarted;
     
     public int teamId;
     
@@ -49,6 +54,15 @@ public class HeroController : MonoBehaviour
     private bool moving;
     
     
+    private void OnEnable()
+    {
+        if (grid == null || !grid.MatchStarted) return;
+        // Cancel a preview/reload safely at the last fully paid-for tile.
+        transform.position = new Vector3(grid.leftBottomLocation.x + gridX * grid.scale,
+            grid.leftBottomLocation.y + gridY * grid.scale, transform.position.z);
+        CancelPreview();
+    }
+
     private void Start()
     {
         TeamManager.EnsureExists();
@@ -70,16 +84,21 @@ public class HeroController : MonoBehaviour
             MoveAlongPath();
     }
     
-    private List<GameObject> pathMarkers = new List<GameObject>();
+    [SerializeField] private List<GameObject> pathMarkers = new List<GameObject>();
     
     public void PreviewPath(GridStat target)
     {
-        if (target == null || grid == null || moving)
+        if (target == null || grid == null || moving || !CanAct)
             return;
         Debug.Log("PREVIEW: " + target.x + ", " + target.y);
         UpdateGridPosition();
 
+        MapObject encounter = target.blockingObject;
+        if (encounter != null && encounter.gameObject == gameObject) return;
+        if (encounter != null && pendingInteraction == encounter && previewTarget == target && encounter.InReach(this))
+        { CancelPreview(); encounter.Interact(this); return; }
         ResourceObject resource = target.resource;
+        if (resource != null && resource.IsGuarded) { StrategyHUD.Notify("Defeat the nearby guard first."); return; }
         if (resource != null && resource.CanCollect(this))
         {
             ClearPathMarkers();
@@ -105,18 +124,29 @@ public class HeroController : MonoBehaviour
         previewTarget = null;
         currentPath = null;
         pendingResource = null;
-        List<GridStat> path = resource != null && !resource.IsCollected
+        pendingInteraction = encounter;
+        List<GridStat> path = encounter != null ? FindInteractionApproachPath(encounter) : resource != null && !resource.IsCollected
             ? FindResourceApproachPath(resource)
             : Pathfinder.FindPath(grid, gridX, gridY, target.x, target.y);
         
         Debug.Log("PATH COUNT: " + (path == null ? -1 : path.Count));
         
-        if (path == null || path.Count == 0)
+        if (path == null) return;
+        if (encounter != null && path.Count == 0)
+        {
+            previewTarget = target;
+            StrategyHUD.Notify(encounter is NeutralArmy neutral
+                ? "Guard strength " + neutral.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to encounter."
+                : "Click enemy again to fight. Your strength: " + NeutralArmy.HeroStrength(this));
             return;
+        }
+        if (path.Count == 0) return;
 
         previewTarget = target;
         currentPath = path;
         pendingResource = resource;
+        if (encounter is NeutralArmy guard)
+            StrategyHUD.Notify("Guard strength " + guard.strength + " / yours " + NeutralArmy.HeroStrength(this) + ". Click again to approach and encounter.");
 
         int points = movementPoints;
 
@@ -192,6 +222,32 @@ public class HeroController : MonoBehaviour
             previous = tile;
         }
     }
+    public void CancelPreview()
+    {
+        ClearPathMarkers(); previewTarget = null; currentPath = null;
+        pendingResource = null; pendingInteraction = null; moving = false;
+    }
+
+    private List<GridStat> FindInteractionApproachPath(MapObject interaction)
+    {
+        if (interaction.InReach(this)) return new List<GridStat>();
+        GridStat target = grid.GetTile(interaction.gridPosition.x, interaction.gridPosition.y);
+        if (target == null) return null;
+        List<GridStat> best = null;
+        int bestCost = int.MaxValue;
+        foreach (GridStat approach in grid.GetNeighbours(target))
+        {
+            if (!approach.IsTraversable) continue;
+            var path = Pathfinder.FindPath(grid, gridX, gridY, approach.x, approach.y);
+            if (path == null) continue;
+            int cost = 0;
+            GridStat previous = grid.GetTile(gridX, gridY);
+            foreach (GridStat step in path) { cost += GetMovementCost(previous, step); previous = step; }
+            if (cost < bestCost) { best = path; bestCost = cost; }
+        }
+        return best;
+    }
+
     private List<GridStat> FindResourceApproachPath(ResourceObject resource)
     {
         if (resource.Tile == null) return null;
@@ -212,8 +268,8 @@ public class HeroController : MonoBehaviour
 
     private void CollectPendingResource()
     {
-        MapObject interaction = pendingResource;
-        pendingResource = null;
+        MapObject interaction = pendingResource != null ? (MapObject)pendingResource : pendingInteraction;
+        pendingResource = null; pendingInteraction = null;
         if (interaction != null) interaction.Interact(this);
     }
 
@@ -231,7 +287,7 @@ public class HeroController : MonoBehaviour
     
     public void ConfirmMove()
     {
-        if (currentPath == null || currentPath.Count == 0)
+        if (!CanAct || currentPath == null || currentPath.Count == 0)
             return;
 
         pathIndex = 0;
@@ -305,6 +361,7 @@ public class HeroController : MonoBehaviour
 
             gridX = targetTile.x;
             gridY = targetTile.y;
+            GetComponent<HeroEncounter>()?.BindPosition();
 
             // The entrance link takes priority even when the castle sprite is on another tile.
             MapObject mapObject = targetTile.castle;
@@ -314,7 +371,7 @@ public class HeroController : MonoBehaviour
                 mapObject.Interact(this);
             
             pathIndex++;
-            if (pathIndex >= currentPath.Count) CollectPendingResource();
+            if (pathIndex >= currentPath.Count) { moving = false; CollectPendingResource(); }
         }
     }
 
@@ -326,6 +383,7 @@ public class HeroController : MonoBehaviour
 
         gridX = pos.x;
         gridY = pos.y;
+        GetComponent<HeroEncounter>()?.BindPosition();
 
         Debug.Log("HERO GRID: " + gridX + ", " + gridY);
     }

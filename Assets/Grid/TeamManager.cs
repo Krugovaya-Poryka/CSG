@@ -10,6 +10,7 @@ public class TeamManager : MonoBehaviour
 
     private void Awake()
     {
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
         if (teams == null)
             teams = new List<Team>();
@@ -18,7 +19,7 @@ public class TeamManager : MonoBehaviour
     private void OnEnable()
     {
         // Awake is not repeated when Unity reloads scripts during Play Mode.
-        Instance = this;
+        if (Instance == null || Instance == this) Instance = this;
     }
 
     private void OnDestroy()
@@ -75,7 +76,7 @@ public class TeamManager : MonoBehaviour
 
     public void RegisterCastle(Castle castle)
     {
-        if (castle == null)
+        if (castle == null || castle.teamId < 0)
             return;
         UnregisterCastle(castle);
         Team team = GetOrCreateTeam(castle.teamId);
@@ -95,7 +96,7 @@ public class TeamManager : MonoBehaviour
 
     public void RegisterMine(Mine mine)
     {
-        if (mine == null)
+        if (mine == null || mine.teamId < 0)
             return;
         UnregisterMine(mine);
         Team team = GetOrCreateTeam(mine.teamId);
@@ -111,5 +112,65 @@ public class TeamManager : MonoBehaviour
         foreach (Team team in teams)
             if (team != null && team.mines != null)
                 team.mines.RemoveAll(member => member == mine);
+    }
+
+    public int turnNumber = 1;
+    public int winningTeamId = -1;
+    public static bool IsAlive(Team team) => team != null &&
+        (team.heroes.Exists(h => h != null && h.gameObject.activeInHierarchy) || team.castles.Exists(c => c != null));
+
+    public void BeginMatch()
+    {
+        turnNumber = 1; winningTeamId = -1;
+        HeroSelectionManager selection = HeroSelectionManager.Instance;
+        if (selection == null) selection = new GameObject("HeroSelectionManager").AddComponent<HeroSelectionManager>();
+        selection.currentTeamId = 0;
+        selection.SelectHero(null);
+        BeginTeamTurn(GetTeam(0));
+    }
+
+    public void CheckVictory()
+    {
+        GridBehavior grid = FindAnyObjectByType<GridBehavior>();
+        if (grid == null || !grid.MatchStarted || winningTeamId >= 0) return;
+        var alive = teams.FindAll(IsAlive);
+        if (alive.Count == 1) { winningTeamId = alive[0].id; HeroSelectionManager.Instance.SelectHero(null); }
+    }
+
+    public void EndTurn()
+    {
+        if (winningTeamId >= 0) return;
+        // Finish movement before passing the computer to another player.
+        if (teams.Exists(t => t.heroes.Exists(h => h != null && h.IsMoving)))
+        { StrategyHUD.Notify("Wait for the hero to finish moving."); return; }
+        CheckVictory();
+        if (winningTeamId >= 0) return;
+        var alive = teams.FindAll(IsAlive);
+        alive.Sort((a, b) => a.id.CompareTo(b.id));
+        if (alive.Count == 0) return;
+        var selection = HeroSelectionManager.Instance;
+        int previous = selection.currentTeamId;
+        Team next = alive.Find(t => t.id > previous) ?? alive[0];
+        if (next.id <= previous) turnNumber++;
+        selection.SelectHero(null);
+        selection.currentTeamId = next.id;
+        BeginTeamTurn(next);
+        StrategyHUD.Notify("Team " + next.id + " — your turn");
+    }
+
+    private void BeginTeamTurn(Team team)
+    {
+        if (team == null) return;
+        foreach (HeroController hero in team.heroes)
+            if (hero != null) { hero.ResetMovement(); hero.stats.mana = Mathf.Min(hero.stats.MaxMana, hero.stats.mana + 2); }
+        foreach (Mine mine in team.mines)
+            if (mine != null && mine.teamId == team.id) team.AddResource(mine.resourceType, mine.income);
+        HeroController first = team.heroes.Find(h => h != null);
+        if (first != null && Camera.main != null)
+        {
+            Camera cam = Camera.main;
+            cam.transform.position = new Vector3(first.transform.position.x + cam.orthographicSize * cam.aspect * .14f,
+                first.transform.position.y, cam.transform.position.z);
+        }
     }
 }

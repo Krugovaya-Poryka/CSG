@@ -27,7 +27,7 @@ public class Castle : TeamOwnedObject
 
     public override void Interact(HeroController hero)
     {
-        if (hero == null)
+        if (!CanUse(hero))
             return;
 
         TeamManager.EnsureExists();
@@ -35,9 +35,12 @@ public class Castle : TeamOwnedObject
         if (hero.teamId != teamId)
         {
             teamId = hero.teamId;
+            TeamColors.Tint(gameObject, teamId);
+            StrategyHUD.Notify("Castle captured by Team " + teamId);
             if (TeamManager.Instance != null)
                 TeamManager.Instance.RegisterCastle(this);
             Debug.Log("Castle.Interact: Castle captured!", this);
+            TeamManager.Instance.CheckVictory();
         }
         else
         {

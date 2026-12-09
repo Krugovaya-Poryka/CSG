@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class Mine : TeamOwnedObject
 {
+    public ResourceType resourceType = ResourceType.Gold;
+    [Min(1)] public int income = 250;
     private void Start()
     {
         TeamManager.EnsureExists();
@@ -17,7 +19,7 @@ public class Mine : TeamOwnedObject
 
     public override void Interact(HeroController hero)
     {
-        if (hero == null)
+        if (!CanUse(hero))
             return;
 
         TeamManager.EnsureExists();
@@ -26,6 +28,8 @@ public class Mine : TeamOwnedObject
         if (TeamManager.Instance != null)
             TeamManager.Instance.RegisterMine(this);
 
+        TeamColors.Tint(gameObject, teamId);
+        if (captured) StrategyHUD.Notify("Captured " + resourceType + " mine: +" + income + " each turn");
         Debug.Log(captured ? "Mine.Interact: Mine captured!" : "Mine.Interact: Visited own mine", this);
     }
 }

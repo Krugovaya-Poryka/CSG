@@ -6,6 +6,11 @@ using UnityEngine.UI;
 public class StrategyHUD : MonoBehaviour
 {
     private static StrategyHUD instance;
+    [SerializeField] private GridBehavior matchGrid;
+    [SerializeField] private int menuSize, menuTeams = 2, menuCastles = 2;
+    [SerializeField] private string menuSeed = "1";
+    [SerializeField] private Text turnLabel;
+    private Vector2 menuScroll;
     private readonly Color background = new Color32(166, 127, 80, 255);
     private readonly Color brass = new Color32(239, 209, 143, 255);
     private readonly Color muted = new Color32(212, 193, 154, 255);
@@ -77,15 +82,27 @@ public class StrategyHUD : MonoBehaviour
 
     public static bool BlocksMapInput(Vector2 point)
     {
+        if (instance != null && instance.MenuBlocksInput) return true;
         if (instance == null || !instance.isActiveAndEnabled || instance.canvas == null || !instance.canvas.enabled) return false;
         return RectTransformUtility.RectangleContainsScreenPoint(instance.topBar, point) ||
             RectTransformUtility.RectangleContainsScreenPoint(instance.sidebar, point);
+    }
+
+    public static void Notify(string message)
+    {
+        if (instance == null) return;
+        instance.toastText.text = message;
+        instance.toastIcon.enabled = false;
+        instance.toastUntil = Time.unscaledTime + 5f;
+        instance.toast.gameObject.SetActive(true);
+        instance.Refresh();
     }
 
     public static void NotifyPickup(int teamId, ResourceType type, int amount)
     {
         if (instance == null || teamId != instance.CurrentTeamId) return;
         instance.toastText.text = $"+{amount:N0}  {ResourceCatalog.GetName(type)}";
+        instance.toastIcon.enabled = true;
         instance.toastIcon.sprite = ResourceCatalog.GetSprite(type);
         instance.toastUntil = Time.unscaledTime + 2f;
         instance.toast.gameObject.SetActive(true);
@@ -96,6 +113,8 @@ public class StrategyHUD : MonoBehaviour
 
     private void Update()
     {
+        if (matchGrid == null) matchGrid = FindAnyObjectByType<GridBehavior>();
+        if (canvas != null) canvas.enabled = !MenuBlocksInput;
         if (toast != null && toast.gameObject.activeSelf && Time.unscaledTime >= toastUntil) toast.gameObject.SetActive(false);
         if (Time.unscaledTime < refreshAt) return;
         refreshAt = Time.unscaledTime + 0.1f;
@@ -145,7 +164,7 @@ public class StrategyHUD : MonoBehaviour
         mini.transform.SetParent(overview, false);
         RectTransform miniRect = mini.GetComponent<RectTransform>();
         Place(miniRect, Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, new Vector2(-12, -12));
-        Label("Heading", sidebar, "Heroes", 17, brass, new Vector2(12, -204), new Vector2(210, 24));
+        turnLabel = Label("Heading", sidebar, "Team 0 — Round 1", 16, TeamColors.Get(0), new Vector2(12, -204), new Vector2(220, 24));
         RectTransform view = Panel("Hero list", sidebar, background);
         Place(view, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         view.offsetMin = new Vector2(10, 66); view.offsetMax = new Vector2(-10, -236);
@@ -167,15 +186,19 @@ public class StrategyHUD : MonoBehaviour
         CenterLabel(end, "End turn", 17, brass);
 
         toast = Panel("Pickup notification", ui.transform, background);
-        Place(toast, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(8, 8), new Vector2(220, 36));
+        Place(toast, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(8, 8), new Vector2(660, 56));
         toastIcon = Picture("Icon", toast, null);
         Place(toastIcon.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(4, 2), new Vector2(32, 32));
-        toastText = Label("Text", toast, "", 14, Color.white, new Vector2(44, -4), new Vector2(170, 28));
+        toastText = Label("Text", toast, "", 14, Color.white, new Vector2(44, -4), new Vector2(606, 48));
         toast.gameObject.SetActive(false);
     }
 
     private void Refresh()
     {
+        if (turnLabel != null) {
+            turnLabel.text = "Team " + CurrentTeamId + " — Round " + (TeamManager.Instance != null ? TeamManager.Instance.turnNumber : 1);
+            turnLabel.color = TeamColors.Get(CurrentTeamId);
+        }
         Team team = TeamManager.Instance != null ? TeamManager.Instance.GetTeam(CurrentTeamId) : null;
         for (int i = 0; i < balances.Length; i++) if (balances[i] != null) balances[i].text = (team != null ? team.GetResource((ResourceType)i) : 0).ToString("N0");
         bool changed = displayedTeam != CurrentTeamId;
@@ -242,6 +265,52 @@ public class StrategyHUD : MonoBehaviour
             if (cam != null) cam.transform.position = new Vector3(hero.transform.position.x + cam.orthographicSize * cam.aspect * 0.14f, hero.transform.position.y, cam.transform.position.z);
             Refresh();
         });
+    }
+
+    private bool MenuBlocksInput => matchGrid == null || !matchGrid.MatchStarted ||
+        (TeamManager.Instance != null && TeamManager.Instance.winningTeamId >= 0);
+
+    private void OnGUI()
+    {
+        if (!MenuBlocksInput) return;
+        Rect rect = new Rect(Mathf.Max(8, (Screen.width - 460) / 2), Mathf.Max(8, (Screen.height - 540) / 2),
+            Mathf.Min(460, Screen.width - 16), Mathf.Min(540, Screen.height - 16));
+        GUILayout.BeginArea(rect, "CSG — Adventure", GUI.skin.window);
+        menuScroll = GUILayout.BeginScrollView(menuScroll);
+        if (TeamManager.Instance != null && TeamManager.Instance.winningTeamId >= 0)
+        {
+            GUI.contentColor = TeamColors.Get(TeamManager.Instance.winningTeamId);
+            GUILayout.Label("Victory! Team " + TeamManager.Instance.winningTeamId + " is the last remaining team.");
+            GUI.contentColor = Color.white;
+            if (GUILayout.Button("Return to menu", GUILayout.Height(40))) matchGrid.ReturnToMenu();
+        }
+        else
+        {
+            GUILayout.Label("Map size");
+            menuSize = GUILayout.SelectionGrid(menuSize, new[] { "Small (32)", "Medium (48)", "Large (64)" }, 3);
+            GUILayout.Label("Teams");
+            menuTeams = GUILayout.SelectionGrid(menuTeams - 2, new[] { "2", "3", "4" }, 3) + 2;
+            menuCastles = Mathf.Clamp(menuCastles, menuTeams, 8);
+            GUILayout.Label("Castles: " + menuCastles + " (at least one per team)");
+            menuCastles = Mathf.RoundToInt(GUILayout.HorizontalSlider(menuCastles, menuTeams, 8));
+            GUILayout.Label("Seed (signed whole number)");
+            menuSeed = GUILayout.TextField(menuSeed, 11);
+            bool valid = int.TryParse(menuSeed, out int parsedSeed);
+            if (!valid) GUILayout.Label("Enter a valid 32-bit integer seed.");
+            GUILayout.Label("Generation strategy (LR4)");
+            if (matchGrid != null) matchGrid.generationMode = (GridBehavior.GenerationMode)GUILayout.SelectionGrid(
+                (int)matchGrid.generationMode, new[] { "Heroes zones", "Simple / Perlin" }, 2);
+            GUILayout.Space(12);
+            GUI.enabled = valid && matchGrid != null;
+            if (GUILayout.Button("Start hot-seat game", GUILayout.Height(40)))
+                matchGrid.StartMatch(new[] { 32, 48, 64 }[menuSize], menuTeams, menuCastles, parsedSeed);
+            GUI.enabled = true;
+            GUILayout.Label("Select your hero. Click a tile twice to move. H opens inventory/equipment.");
+            GUILayout.Label("Click a guard or enemy twice to encounter. Capture castles and defeat enemy heroes to win.");
+            GUILayout.Label("Mines pay at the start of their owner's turn. Equip artifacts and gain experience to defeat stronger guards.");
+        }
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
     }
 
     private Image Meter(Transform parent, string name, float y, Color color)

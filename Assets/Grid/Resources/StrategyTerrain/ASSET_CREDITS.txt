@@ -1,0 +1,9 @@
+Mountain terrain update — 2026-12-09
+
+mountain-rock.png: original AI-generated rocky terrain made with the built-in image generation tool, reduced with nearest-neighbor sampling to a 64x64 repeating two-by-two tile patch. No Heroes III artwork was used.
+mountain-grass.png: nearest-neighbor 32x32 extraction of the plain grass tile from the project's existing Assets/Grid/overworld_tileset_grass.png. Used to match the map's existing grass at mountain edges.
+
+Both source textures use Point filtering, 32 pixels per unit, no mipmaps or compression, and readable pixels for the existing-grid mountain autotile renderer. MountainTerrainSprites creates a sprite for each used cardinal/diagonal neighbor mask and texture variation. Shared edges join into one rock region; outer edges and missing diagonal neighbors reveal the same grass as the surrounding map. Mountains remain blocked terrain.
+
+Built-in image generation prompt:
+Use case: illustration-story. Asset type: seamless terrain texture tile for an original top-down fantasy pixel-art adventure map. Create ONE square seamless repeating texture of a continuous grey-brown rocky mountain ridge viewed from above/three-quarter overhead, matching classic small 16x16 or 32x32 pixel-art forest and water terrain tiles. Dense connected crags and rugged broad rock faces, weathered warm grey stone, dark crevices, restrained beige highlights, no snow. The whole square must be filled with connected rocky terrain. No individual isolated mountain icons, no repeated triangular peaks, no grass, no transparent gaps, no border, no frame, no text, no perspective landscape, no sky. Edges must tile seamlessly left/right and top/bottom. Crisp square pixel clusters at 32x32 logical pixel resolution, limited earthy palette, light from upper left, readable when reduced to a 32x32 game tile. This is a terrain surface texture, not a picture of an isolated mountain. Original artwork; do not copy any Heroes III artwork.

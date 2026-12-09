@@ -44,7 +44,7 @@ public class ResourceObject : MapObject
 
     public bool CanCollect(HeroController hero)
     {
-        return hero != null && hero.grid != null &&
+        return !IsGuarded && hero != null && hero.CanAct && hero.grid != null &&
             CanCollectFrom(hero.grid.GetTile(hero.gridX, hero.gridY));
     }
 

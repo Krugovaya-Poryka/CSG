@@ -13,13 +13,14 @@ public class HeroSelectionManager : MonoBehaviour
 
     private void Awake()
     {
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
     }
 
     private void OnEnable()
     {
         // Restore the static reference after an Editor script reload.
-        Instance = this;
+        if (Instance == null || Instance == this) Instance = this;
     }
 
     private void OnDestroy()
@@ -30,7 +31,7 @@ public class HeroSelectionManager : MonoBehaviour
 
     public void ClickTile(GridStat target)
     {
-        if (selectedHero == null)
+        if (selectedHero == null || selectedHero.teamId != currentTeamId)
             return;
 
         selectedHero.PreviewPath(target);
@@ -38,8 +39,12 @@ public class HeroSelectionManager : MonoBehaviour
     
     public void SelectHero(HeroController hero)
     {
-        if (selectedHero != null)
+        if (hero != null && hero.teamId != currentTeamId) return;
+        if (selectedHero != null) {
+            if (selectedHero.IsMoving) return;
+            selectedHero.CancelPreview();
             selectedHero.selected = false;
+        }
 
         selectedHero = hero;
 
@@ -57,15 +62,6 @@ public class HeroSelectionManager : MonoBehaviour
     
     public void EndTurn()
     {
-        Team team = TeamManager.Instance != null
-            ? TeamManager.Instance.GetTeam(currentTeamId) : null;
-        if (team == null || team.heroes == null)
-            return;
-
-        foreach (HeroController hero in team.heroes)
-        {
-            if (hero != null)
-                hero.ResetMovement();
-        }
+        if (TeamManager.Instance != null) TeamManager.Instance.EndTurn();
     }
 }

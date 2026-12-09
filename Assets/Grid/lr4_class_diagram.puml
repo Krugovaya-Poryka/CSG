@@ -1,0 +1,70 @@
+@startuml
+skinparam classAttributeIconSize 0
+interface IMapGenerationStrategy {
+  +Generate(width, height, castles, seed): MapGenerationPlan
+}
+class SimpleMapGenerationStrategy
+class HeroesZoneGenerationStrategy
+class MapGenerationPlan {
+  +terrain: TileType[,]
+  +castles: List<Vector2Int>
+  +ConnectCastles(count)
+}
+class GridBehavior <<Context>> {
+  +Strategy: IMapGenerationStrategy
+  +StartMatch(size, teams, castles, seed)
+  +GetTile(x, y): GridStat
+}
+IMapGenerationStrategy <|.. SimpleMapGenerationStrategy
+IMapGenerationStrategy <|.. HeroesZoneGenerationStrategy
+GridBehavior --> IMapGenerationStrategy : selects / delegates generation
+IMapGenerationStrategy ..> MapGenerationPlan : creates
+GridBehavior *-- GridStat : creates tiles from plan
+GridBehavior --> HeroController : spawns existing prefab
+class GridStat {
+  +IsTraversable: bool
+  +blockingObject: MapObject
+}
+abstract class MapObject {
+  +gridPosition: Vector2Int
+  +guard: NeutralArmy
+  +Interact(hero)
+}
+abstract class TeamOwnedObject {
+  +teamId: int
+}
+MapObject <|-- TeamOwnedObject
+TeamOwnedObject <|-- Castle
+TeamOwnedObject <|-- Mine
+MapObject <|-- ResourceObject
+MapObject <|-- NeutralArmy
+MapObject <|-- AdventureReward
+MapObject <|-- HeroEncounter
+MapObject --> NeutralArmy : optional guard
+GridStat --> MapObject : blocking / interaction
+class TeamManager {
+  +teams: List<Team>
+  +EndTurn()
+  +CheckVictory()
+}
+class Team {
+  +id: int
+  +AddResource(type, amount)
+}
+TeamManager o-- Team
+Team o-- HeroController
+Team o-- Castle
+Team o-- Mine
+HeroController --> GridBehavior : pathfinding / navigation
+HeroController *-- HeroStats
+HeroController *-- HeroInventory
+HeroController o-- HeroArmy : existing component
+HeroInventory o-- Item : backpack / equipped
+HeroController --> MapObject : polymorphic interaction
+HeroEncounter --> HeroController : existing hero
+HeroSelectionManager --> TeamManager : delegates turn rotation
+HeroSelectionManager --> HeroController : active-team selection
+StrategyHUD --> TeamManager
+StrategyHUD --> GridBehavior : setup / menu
+StrategyMinimap --> GridBehavior
+@enduml

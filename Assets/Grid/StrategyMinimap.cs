@@ -36,18 +36,20 @@ public class StrategyMinimap : MonoBehaviour, IPointerDownHandler
                         case GridStat.TileType.Mountain: color = new Color32(99, 94, 82, 255); break;
                         default: color = new Color32(100, 119, 60, 255); break;
                     }
-                    if (tile.castle != null) color = new Color32(233, 194, 99, 255);
+                    if (tile.castle != null) color = TeamColors.Get(tile.castle.teamId);
+                    Mine mine = tile.GetComponentInChildren<Mine>();
+                    if (mine != null) color = TeamColors.Get(mine.teamId);
                 }
                 map.SetPixel(x, y, color);
             }
         if (TeamManager.Instance != null)
         {
             int id = HeroSelectionManager.Instance != null ? HeroSelectionManager.Instance.currentTeamId : 0;
-            Team team = TeamManager.Instance.GetTeam(id);
+            foreach (Team team in TeamManager.Instance.teams)
             if (team != null && team.heroes != null)
                 foreach (HeroController hero in team.heroes)
                     if (hero != null && hero.gridX >= 0 && hero.gridX < map.width && hero.gridY >= 0 && hero.gridY < map.height)
-                        map.SetPixel(hero.gridX, hero.gridY, Color.white);
+                        map.SetPixel(hero.gridX, hero.gridY, TeamColors.Get(hero.teamId));
         }
         map.Apply(false);
     }

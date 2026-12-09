@@ -77,7 +77,7 @@ public static class Pathfinder
                 int stepCost = movementCost * 10;
 
                 if (diagonal)
-                    stepCost = Mathf.RoundToInt(stepCost * 1.4f);
+                    stepCost = Mathf.CeilToInt(movementCost * 1.4f) * 10;
 
                 int newGCost = current.gCost + stepCost;
 

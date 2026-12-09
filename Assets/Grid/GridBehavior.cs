@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class GridBehavior : MonoBehaviour
+public partial class GridBehavior : MonoBehaviour
 {
     public int castleWidth = 3;
     public int castleHeight = 3;
@@ -58,22 +58,47 @@ public class GridBehavior : MonoBehaviour
         HeroDetailsPanel.EnsureExists();
         StrategyHUD.EnsureExists();
         TeamManager.EnsureExists();
-        Template template = new Template();
+        // Menu owns match settings; no scene reload or duplicate game systems.
+    }
 
-        rows = template.height;
-        columns = template.width;
-        castles = template.castlesCount;
+    public enum GenerationMode { HeroesZones, Simple }
+    public GenerationMode generationMode;
+    public int teamCount = 2;
+    [SerializeField] private bool matchStarted;
+    public bool MatchStarted { get => matchStarted; private set => matchStarted = value; }
+    public IMapGenerationStrategy Strategy => generationMode == GenerationMode.Simple
+        ? (IMapGenerationStrategy)new SimpleMapGenerationStrategy() : new HeroesZoneGenerationStrategy(teamCount);
 
+    public void StartMatch(int size, int teams, int castleCount, int mapSeed)
+    {
+        if (MatchStarted) return;
+        rows = columns = Mathf.Clamp(size, 32, 64);
+        teamCount = Mathf.Clamp(teams, 2, 4);
+        castles = Mathf.Clamp(castleCount, teamCount, 8);
+        seed = mapSeed;
+        if (gridPrefab == null || heroPrefab == null || resourcePrefab == null ||
+            gridPrefab.GetComponent<GridStat>() == null || heroPrefab.GetComponent<HeroController>() == null ||
+            resourcePrefab.GetComponent<ResourceObject>() == null || gridPrefab.GetComponent<GridStat>().castlePrefab == null)
+        { Debug.LogError("Assign Grid, Hero and Resource prefabs before starting."); return; }
+        TeamManager.Instance.teams.Clear();
+        nextTeamId = 0;
         gridArray = new GameObject[columns, rows];
+        GenerateGrid();
+        MatchStarted = true;
+        TeamManager.Instance.BeginMatch();
+    }
 
-        if (gridPrefab != null)
-        {
-            GenerateGrid();
-        }
-        else
-        {
-            Debug.LogError("No grid prefab found!");
-        }
+    public void ReturnToMenu()
+    {
+        if (HeroSelectionManager.Instance != null) HeroSelectionManager.Instance.SelectHero(null);
+        foreach (HeroController hero in FindObjectsByType<HeroController>(FindObjectsSortMode.None))
+            if (hero.grid == this) { hero.gameObject.SetActive(false); Destroy(hero.gameObject); }
+        foreach (Transform child in transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
+        castleInfos.Clear();
+        gridArray = null;
+        MatchStarted = false;
+        TeamManager.Instance.teams.Clear();
+        TeamManager.Instance.winningTeamId = -1;
     }
 
     private void OnEnable()
@@ -90,113 +115,28 @@ public class GridBehavior : MonoBehaviour
 
     private void GenerateGrid()
     {
-        System.Random rng = new System.Random(seed);
-
-        float seedOffsetX = rng.Next(-100000, 100000);
-        float seedOffsetY = rng.Next(-100000, 100000);
-
+        MapGenerationPlan plan = Strategy.Generate(columns, rows, castles, seed);
         for (int x = 0; x < columns; x++)
-        {
             for (int y = 0; y < rows; y++)
             {
-                float value = Mathf.PerlinNoise((x + seedOffsetX) * noiseScale, (y + seedOffsetY) * noiseScale);
-                Vector2 worldPosition = new Vector2(leftBottomLocation.x + scale * x, leftBottomLocation.y + scale * y);
-                GameObject obj = Instantiate(gridPrefab, worldPosition, Quaternion.identity);
-                obj.transform.SetParent(transform);
-
-                GridStat stat = obj.GetComponent<GridStat>();
-
-                if (stat == null)
-                {
-                    Debug.LogError("Error!");
-
-                    Destroy(obj);
-                    continue;
-                }
-
-                stat.x = x;
-                stat.y = y;
-                stat.grid = this;
-
-                if (value < 0.35f)
-                {
-                    stat.tileType = GridStat.TileType.Water;
-                }
-                else if (value < 0.65f)
-                {
-                    stat.tileType = GridStat.TileType.Grass;
-                }
-                else 
-                {
-                    stat.tileType = GridStat.TileType.Forest;
-                }
-
-                
-                stat.ApplyTileType();
-                stat.UpdateText();
-
+                Vector2 position = leftBottomLocation + new Vector2(scale * x, scale * y);
+                GameObject obj = Instantiate(gridPrefab, position, Quaternion.identity, transform);
+                GridStat tile = obj.GetComponent<GridStat>();
+                tile.x = x; tile.y = y; tile.grid = this;
+                tile.tileType = plan.terrain[x, y];
+                tile.ApplyTileType();
                 gridArray[x, y] = obj;
             }
-        }
-
-        CreateCastles();
-        if (castleInfos.Count > 0)
+        for (int i = 0; i < plan.castles.Count; i++)
         {
-            SpawnHero(castleInfos[0], 0);
+            Vector2Int position = plan.castles[i];
+            PlaceCastle(position.x, position.y, i < teamCount ? i : -1);
+            if (i < teamCount) SpawnHero(castleInfos[i], i);
         }
-        CreateRoads();
-        CreateResources();
-        UpdateAllTileSprites();   
+        PopulateAdventure();
+        UpdateAllTileSprites();
     }
 
-    private void CreateCastles()
-    {
-        System.Random rng = new System.Random(seed + 12345);
-        
-        for (int x = 0; x < columns; x++)
-        {
-            for (int y = 0; y < rows; y++)
-            {
-                if (castles <= 0)
-                    return;
-
-                GridStat tile = GetTile(x, y);
-
-                if (tile == null)
-                    continue;
-
-                if (rng.NextDouble() >= 0.005f)
-                    continue;
-
-                if (!CanPlaceCastle(x, y))
-                    continue;
-
-                bool farEnough = true;
-
-                foreach (CastleInfo castle in castleInfos)
-                {
-                    float distance = Vector2Int.Distance(
-                        new Vector2Int(x, y),
-                        castle.bottomLeft
-                    );
-
-                    if (distance < 40f)
-                    {
-                        farEnough = false;
-                        break;
-                    }
-                }
-
-                if (!farEnough)
-                    continue;
-
-                PlaceCastle(x, y, nextTeamId);
-                nextTeamId++;
-                castles--;
-            }
-        }
-    }
-    
     private void SpawnHero(CastleInfo castle, int teamId)
     {
         if (heroPrefab == null)
@@ -230,6 +170,12 @@ public class GridBehavior : MonoBehaviour
 
         hero.grid = this;
         hero.teamId = teamId;
+        hero.gridX = spawnTile.x; hero.gridY = spawnTile.y;
+        heroObject.AddComponent<HeroEncounter>().BindPosition();
+        heroObject.GetComponent<SpriteRenderer>().color = TeamColors.Get(teamId);
+        HeroInventoryDemo demo = heroObject.GetComponent<HeroInventoryDemo>();
+        if (demo != null) demo.enabled = false;
+        if (hero.army != null) hero.army.heroName = "Hero " + (teamId + 1);
         if (TeamManager.Instance != null)
             TeamManager.Instance.RegisterHero(hero);
     }
@@ -244,6 +190,7 @@ public class GridBehavior : MonoBehaviour
             {
                 GridStat tile = GetTile(startX + x, startY + y);
                 tile.canCastleSpawn = false;
+                tile.tileType = tile.x == entrance.x && tile.y == entrance.y ? GridStat.TileType.Road : GridStat.TileType.Grass; tile.ApplyTileType();
 
                 if (tile.x == entrance.x && tile.y == entrance.y)
                 {
@@ -274,7 +221,8 @@ public class GridBehavior : MonoBehaviour
 
         if (castle != null)
         {
-            castle.teamId = teamId; 
+            castle.teamId = teamId;
+            TeamColors.Tint(castle.gameObject, teamId);
             castle.gridPosition = entrance;
             castle.entrance = GetTile(entrance.x, entrance.y);
             if (castle.entrance != null)
@@ -287,190 +235,6 @@ public class GridBehavior : MonoBehaviour
     }
     
     
-    private bool CanPlaceCastle(int startX, int startY)
-    {
-        for (int x = -1; x < castleWidth + 1; x++)
-        {
-            for (int y = -1; y < castleHeight + 1; y++)
-            {
-                GridStat tile = GetTile(
-                    startX + x,
-                    startY + y
-                );
-
-                if (tile == null)
-                    return false;
-
-                if (tile.tileType != GridStat.TileType.Grass)
-                    return false;
-            }
-        }
-
-        return true;
-    }
-    
-    private void CreateResources()
-    {
-        if (resourcePrefab == null)
-            return;
-        System.Random rng = new System.Random(seed + 777);
-        HashSet<Vector2Int> heroTiles = new HashSet<Vector2Int>();
-        foreach (HeroController hero in FindObjectsByType<HeroController>())
-            if (hero.grid == this) heroTiles.Add(WorldToGrid(hero.transform.position));
-
-        for (int x = 0; x < columns; x++)
-        {
-            for (int y = 0; y < rows; y++)
-            {
-                if (rng.NextDouble() > 0.025)
-                    continue;
-
-                GridStat tile = GetTile(x, y);
-
-                if (tile == null || heroTiles.Contains(new Vector2Int(x, y)))
-                    continue;
-
-                if (!tile.walkable)
-                    continue;
-
-                if (tile.castle != null)
-                    continue;
-
-                if (tile.tileType == GridStat.TileType.Road)
-                    continue;
-
-                GameObject resource = Instantiate(
-                    resourcePrefab,
-                    tile.transform.position,
-                    Quaternion.identity,
-                    tile.transform
-                );
-
-                ResourceObject obj =
-                    resource.GetComponent<ResourceObject>();
-
-                if (obj != null)
-                {
-                    obj.gridPosition = new Vector2Int(x, y);
-                    ResourceType type = (ResourceType)rng.Next(ResourceCatalog.Count);
-                    obj.Configure(type, ResourceCatalog.GetPickupAmount(type, rng));
-                }
-                else
-                {
-                    Debug.LogWarning("Resource prefab has no ResourceObject!", resource);
-                    Destroy(resource);
-                }
-            }
-        }
-    }
-    
-    private void CreateRoads()
-    {
-        if (castleInfos.Count == 0)
-            return;
-
-        int sumX = 0;
-        int sumY = 0;
-
-        foreach (CastleInfo castle in castleInfos)
-        {
-            sumX += castle.entrance.x;
-            sumY += castle.entrance.y;
-        }
-
-        Vector2Int center = new Vector2Int(sumX / castleInfos.Count, sumY / castleInfos.Count);
-
-        center = FindNearestWalkableTile(center);
-
-        List<CastleInfo> sorted = new List<CastleInfo>(castleInfos);
-
-        sorted.Sort((a, b) => Vector2Int.Distance(a.entrance, center).CompareTo(Vector2Int.Distance(b.entrance, center)));
-
-        List<Vector2Int> connected = new List<Vector2Int>();
-        connected.Add(center);
-
-        foreach (CastleInfo castle in sorted)
-        {
-            Vector2Int from = castle.entrance;
-            Vector2Int nearest = connected[0];
-
-            float nearestDistance = Vector2Int.Distance(from, nearest);
-            
-            foreach (Vector2Int target in connected)
-            {
-                float distance = Vector2Int.Distance(from, target);
-
-                if (distance < nearestDistance)
-                {
-                    nearestDistance = distance;
-                    nearest = target;
-                }
-            }
-
-            if (CreateRoadBetween(from, nearest))
-            {
-                connected.Add(from);
-            }
-        }
-    }
-    
-    private Vector2Int FindNearestWalkableTile(Vector2Int position)
-    {
-        GridStat center = GetTile(position.x, position.y);
-
-        if (center != null && center.walkable)
-            return position;
-
-        for (int radius = 1; radius < 20; radius++)
-        {
-            for (int x = -radius; x <= radius; x++)
-            {
-                for (int y = -radius; y <= radius; y++)
-                {
-                    GridStat tile = GetTile(
-                        position.x + x,
-                        position.y + y
-                    );
-
-                    if (tile == null)
-                        continue;
-
-                    if (tile.tileType == GridStat.TileType.Grass ||
-                        tile.tileType == GridStat.TileType.Road)
-                    {
-                        return new Vector2Int(
-                            tile.x,
-                            tile.y
-                        );
-                    }
-                }
-            }
-        }
-
-        return position;
-    }
-    
-    private bool CreateRoadBetween(Vector2Int from, Vector2Int to)
-    {
-        List<GridStat> path = Pathfinder.FindPath(this, from.x, from.y, to.x, to.y, false);
-
-        if (path == null)
-        {
-            Debug.Log("Road failed: " + from + " -> " + to);
-
-            return false;
-        }
-
-        foreach (GridStat tile in path)
-        {
-            tile.tileType = GridStat.TileType.Road;
-            tile.ApplyTileType();
-            tile.UpdateText();
-        }
-
-        return true;
-    }
-
     private void UpdateAllTileSprites()
     {
         

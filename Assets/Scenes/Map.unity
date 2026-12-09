@@ -826,15 +826,15 @@ MonoBehaviour:
   castleWidth: 3
   castleHeight: 3
   nextTeamId: 0
-  heroPrefab: {fileID: 0}
-  resourcePrefab: {fileID: 0}
+  heroPrefab: {fileID: 2755617230138739114, guid: 5d9cc7f5b8fc930fab7d09fad8d62c31, type: 3}
+  resourcePrefab: {fileID: 4778702290641753777, guid: fa3aeda98e05caea589e0b77c7b9937e, type: 3}
   castleInfos: []
   seed: 1
   rows: 10
   columns: 10
   scale: 1
   castles: 2
-  gridPrefab: {fileID: 0}
+  gridPrefab: {fileID: 7530165658295749732, guid: 15ee2c9c8d51babb6941d9e13caf9d09, type: 3}
   leftBottomLocation: {x: 0, y: 0}
   noiseScale: 0.05
 --- !u!4 &908126256

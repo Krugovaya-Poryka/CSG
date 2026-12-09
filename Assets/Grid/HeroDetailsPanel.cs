@@ -69,7 +69,7 @@ public class HeroDetailsPanel : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!isOpen)
+        if (!isOpen || FindAnyObjectByType<GridBehavior>()?.MatchStarted != true || (TeamManager.Instance != null && TeamManager.Instance.winningTeamId >= 0))
             return;
 
         GUILayout.BeginArea(PanelRect, "Hero — H to close", GUI.skin.window);
@@ -86,6 +86,7 @@ public class HeroDetailsPanel : MonoBehaviour
         {
             GUILayout.Label(hero.name);
             GUILayout.Label("Team: " + hero.teamId);
+            GUILayout.Label("Experience: " + hero.experience + " | Encounter strength: " + NeutralArmy.HeroStrength(hero));
             GUILayout.Label("Movement: " + hero.movementPoints + " / " + hero.maxMovementPoints);
             GUILayout.Space(10);
             GUILayout.Label("STATS");

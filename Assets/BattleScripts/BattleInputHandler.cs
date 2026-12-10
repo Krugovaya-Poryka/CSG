@@ -9,408 +9,1209 @@ public class BattleInputHandler : MonoBehaviour
     public HexGridManager gridManager;
 
     private bool isProcessingAction = false;
-    private BattleUnit currentActiveUnit;
-    private Dictionary<Vector2Int, Vector2Int> currentPathMap;
-    private Dictionary<SpriteRenderer, Color> originalColors = new Dictionary<SpriteRenderer, Color>();
 
-    [Header(" ÓÎ¸ÓË Ô≥‰Ò‚≥˜Û‚‡ÌÌˇ")]
-    public Color moveHighlightColor = new Color(0.3f, 1f, 0.3f, 0.6f);
-    public Color activePlayerColor = new Color(0.2f, 1f, 0.2f, 0.8f);
-    public Color enemyTargetColor = new Color(1f, 0.2f, 0.2f, 0.7f);
+    private BattleUnit currentActiveUnit;
+
+    private Dictionary<Vector2Int, Vector2Int> currentPathMap;
+
+    private Dictionary<SpriteRenderer, Color> originalColors =
+        new Dictionary<SpriteRenderer, Color>();
+
+    private Camera battleCamera;
+    private EventSystem battleEventSystem;
+
+
+    [Header("–ö–æ–ª—å–æ—Ä–∏ –ø—ñ–¥—Å–≤—ñ—á—É–≤–∞–Ω–Ω—è")]
+    public Color moveHighlightColor =
+        new Color(0.3f, 1f, 0.3f, 0.6f);
+
+    public Color activePlayerColor =
+        new Color(0.2f, 1f, 0.2f, 0.8f);
+
+    public Color enemyTargetColor =
+        new Color(1f, 0.2f, 0.2f, 0.7f);
+
 
     private void Awake()
     {
-        if (turnManager == null) turnManager = FindAnyObjectByType<TurnManager>();
-        if (gridManager == null) gridManager = FindAnyObjectByType<HexGridManager>();
+        FindBattleReferences();
     }
 
-    void Update()
-    {
-        if (turnManager == null || gridManager == null) return;
 
-        if (turnManager.activeUnit == null || turnManager.allUnits.Count == 0)
+    private void Start()
+    {
+        FindBattleReferences();
+    }
+
+
+    private void FindBattleReferences()
+    {
+        if (turnManager == null)
         {
-            if (currentPathMap != null || currentActiveUnit != null)
+            TurnManager[] managers =
+                FindObjectsByType<TurnManager>(
+                    FindObjectsSortMode.None
+                );
+
+            foreach (TurnManager manager in managers)
             {
-                currentPathMap = null;
-                currentActiveUnit = null;
+                if (manager == null)
+                    continue;
+
+                if (manager.gameObject.scene ==
+                    gameObject.scene)
+                {
+                    turnManager =
+                        manager;
+
+                    break;
+                }
+            }
+        }
+
+
+        if (gridManager == null)
+        {
+            HexGridManager[] grids =
+                FindObjectsByType<HexGridManager>(
+                    FindObjectsSortMode.None
+                );
+
+            foreach (HexGridManager grid in grids)
+            {
+                if (grid == null)
+                    continue;
+
+                if (grid.gameObject.scene ==
+                    gameObject.scene)
+                {
+                    gridManager =
+                        grid;
+
+                    break;
+                }
+            }
+        }
+
+
+        FindBattleCamera();
+
+        FindBattleEventSystem();
+    }
+
+
+    private void FindBattleCamera()
+    {
+        battleCamera =
+            null;
+
+
+        Camera[] cameras =
+            FindObjectsByType<Camera>(
+                FindObjectsSortMode.None
+            );
+
+
+        foreach (Camera camera in cameras)
+        {
+            if (camera == null)
+                continue;
+
+
+            if (camera.gameObject.scene !=
+                gameObject.scene)
+            {
+                continue;
+            }
+
+
+            if (!camera.enabled)
+                continue;
+
+
+            battleCamera =
+                camera;
+
+            break;
+        }
+
+
+        if (battleCamera == null)
+        {
+            Debug.LogWarning(
+                "BattleInputHandler: battle camera not found.",
+                this
+            );
+        }
+    }
+
+
+    private void FindBattleEventSystem()
+    {
+        battleEventSystem =
+            null;
+
+
+        EventSystem[] systems =
+            FindObjectsByType<EventSystem>(
+                FindObjectsSortMode.None
+            );
+
+
+        foreach (EventSystem system in systems)
+        {
+            if (system == null)
+                continue;
+
+
+            if (system.gameObject.scene !=
+                gameObject.scene)
+            {
+                continue;
+            }
+
+
+            battleEventSystem =
+                system;
+
+            break;
+        }
+
+
+        if (battleEventSystem == null)
+        {
+            Debug.LogWarning(
+                "BattleInputHandler: battle EventSystem not found.",
+                this
+            );
+        }
+    }
+
+
+    private void Update()
+    {
+        if (turnManager == null ||
+            gridManager == null)
+        {
+            FindBattleReferences();
+
+            if (turnManager == null ||
+                gridManager == null)
+            {
+                return;
+            }
+        }
+
+
+        if (battleCamera == null ||
+            !battleCamera.enabled)
+        {
+            FindBattleCamera();
+        }
+
+
+        if (turnManager.activeUnit == null ||
+            turnManager.allUnits.Count == 0)
+        {
+            if (currentPathMap != null ||
+                currentActiveUnit != null)
+            {
+                currentPathMap =
+                    null;
+
+                currentActiveUnit =
+                    null;
+
                 ClearHighlights();
             }
+
             return;
         }
 
-        if (turnManager.activeUnit != currentActiveUnit && !isProcessingAction)
+
+        if (turnManager.activeUnit !=
+                currentActiveUnit &&
+            !isProcessingAction)
         {
-            currentActiveUnit = turnManager.activeUnit;
+            currentActiveUnit =
+                turnManager.activeUnit;
+
             HighlightMoveArea();
         }
 
-        if (isProcessingAction) return;
 
-        // Œ¡–Œ¡ ¿  À¿¬≤¿“”–»
-        if (Keyboard.current != null && turnManager.activeUnit != null && turnManager.activeUnit.teamId == 0)
+        if (isProcessingAction)
+            return;
+
+
+        if (Keyboard.current != null &&
+            turnManager.activeUnit != null &&
+            turnManager.activeUnit.teamId == 0)
         {
-            if (Keyboard.current.wKey.wasPressedThisFrame)
+            if (Keyboard.current
+                .wKey
+                .wasPressedThisFrame)
             {
-                if (!turnManager.activeUnit.hasWaited)
+                if (!turnManager
+                    .activeUnit
+                    .hasWaited)
                 {
-                    ExecuteAction(() =>
-                    {
-                        new WaitUnitCommand(turnManager).Execute(() =>
+                    ExecuteAction(
+                        () =>
                         {
-                            isProcessingAction = false;
-                        });
-                    });
+                            new WaitUnitCommand(
+                                turnManager
+                            ).Execute(
+                                () =>
+                                {
+                                    isProcessingAction =
+                                        false;
+                                }
+                            );
+                        }
+                    );
+
                     return;
                 }
                 else
                 {
                     if (BattleLogUI.Instance != null)
                     {
-                        BattleLogUI.Instance.LogCustomMessage("÷ÂÈ ˛Ì≥Ú ‚ÊÂ ‚≥‰ÍÎ‡‰‡‚ ı≥‰ Û ˆ¸ÓÏÛ ‡ÛÌ‰≥!");
+                        BattleLogUI.Instance
+                            .LogCustomMessage(
+                                "–¶–µ–π —é–Ω—ñ—Ç –≤–∂–µ –≤—ñ–¥–∫–ª–∞–¥–∞–≤ —Ö—ñ–¥ —É —Ü—å–æ–º—É —Ä–∞—É–Ω–¥—ñ!"
+                            );
                     }
                 }
             }
 
-            if (Keyboard.current.spaceKey.wasPressedThisFrame)
+
+            if (Keyboard.current
+                .spaceKey
+                .wasPressedThisFrame)
             {
-                DispatchCommand(new DefendUnitCommand(turnManager));
+                DispatchCommand(
+                    new DefendUnitCommand(
+                        turnManager
+                    )
+                );
+
                 return;
             }
         }
 
-        // œ≥‰ ˜‡Ò ıÓ‰Û ÿ≤ „‡‚Âˆ¸ ÌÂ ÏÓÊÂ ÍÂÛ‚‡ÚË ÏË¯Â˛
-        if (turnManager.activeUnit.teamId != 0) return;
 
-        // Œ·Ó·Í‡ ÍÎ≥ÍÛ ÏË¯≥
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        // AI turn.
+        if (turnManager.activeUnit.teamId != 0)
+            return;
+
+
+        if (Mouse.current == null ||
+            !Mouse.current
+                .leftButton
+                .wasPressedThisFrame)
         {
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            return;
+        }
+
+
+        if (battleEventSystem != null &&
+            battleEventSystem.enabled &&
+            battleEventSystem
+                .IsPointerOverGameObject())
+        {
+            return;
+        }
+
+
+        if (battleCamera == null)
+        {
+            Debug.LogWarning(
+                "BattleInputHandler: no battle camera.",
+                this
+            );
+
+            return;
+        }
+
+
+        Vector2 screenPos =
+            Mouse.current
+                .position
+                .ReadValue();
+
+
+        Vector3 worldPosition =
+            battleCamera
+                .ScreenToWorldPoint(
+                    new Vector3(
+                        screenPos.x,
+                        screenPos.y,
+                        Mathf.Abs(
+                            battleCamera
+                                .transform
+                                .position.z
+                        )
+                    )
+                );
+
+
+        Vector2 mousePos =
+            new Vector2(
+                worldPosition.x,
+                worldPosition.y
+            );
+
+
+        RaycastHit2D[] hits =
+            Physics2D.RaycastAll(
+                mousePos,
+                Vector2.zero
+            );
+
+
+        BattleUnit clickedUnit =
+            null;
+
+        BattleHex clickedHex =
+            null;
+
+
+        foreach (RaycastHit2D hit in hits)
+        {
+            if (hit.collider == null)
+                continue;
+
+
+            if (hit.collider.gameObject.scene !=
+                gameObject.scene)
             {
-                return;
+                continue;
             }
 
-            Vector2 screenPos = Mouse.current.position.ReadValue();
-            Vector2 mousePos = Camera.main.ScreenToWorldPoint(screenPos);
 
-            RaycastHit2D[] hits = Physics2D.RaycastAll(mousePos, Vector2.zero);
-
-            BattleUnit clickedUnit = null;
-            BattleHex clickedHex = null;
-
-            foreach (var hit in hits)
+            if (clickedUnit == null)
             {
-                if (clickedUnit == null) clickedUnit = hit.collider.GetComponentInParent<BattleUnit>();
-                if (clickedHex == null) clickedHex = hit.collider.GetComponent<BattleHex>();
+                clickedUnit =
+                    hit.collider
+                        .GetComponentInParent<
+                            BattleUnit>();
             }
 
-            if (clickedUnit == null && clickedHex != null)
-            {
-                Vector2Int hexCoords = new Vector2Int(clickedHex.x, clickedHex.y);
-                clickedUnit = GetUnitAtHex(hexCoords);
-            }
 
-            // ---  À≤  œŒ ¬Œ–Œ√” (œŒ¬Õ≤—“ﬁ œŒÀ≤ÃŒ–‘Õ»… œ≤ƒ’≤ƒ) ---
-            if (clickedUnit != null && clickedUnit.teamId != turnManager.activeUnit.teamId && clickedUnit.stackSize > 0)
+            if (clickedHex == null)
             {
-                BattleUnit attacker = turnManager.activeUnit;
-                int distance = HexUtils.GetHexDistance(attacker.hexCoords, clickedUnit.hexCoords);
-                bool isEnemyAdjacent = CheckIfEnemyIsAdjacent(attacker);
+                clickedHex =
+                    hit.collider
+                        .GetComponent<
+                            BattleHex>();
 
-                // ¿Ú‡Í‡ ·ÂÁÔÓÒÂÂ‰Ì¸Ó Á ÔÓÚÓ˜ÌÓ„Ó Ï≥Òˆˇ
-                if (attacker.CanAttackWithoutMoving(clickedUnit, distance, isEnemyAdjacent))
+
+                if (clickedHex == null)
                 {
-                    DispatchCommand(new AttackUnitCommand(this, attacker, clickedUnit));
+                    clickedHex =
+                        hit.collider
+                            .GetComponentInParent<
+                                BattleHex>();
                 }
-                // ¿Ú‡Í‡ Á Ô≥‰ıÓ‰ÓÏ ÔÓ Ò≥Úˆ≥
-                else
-                {
-                    Vector2Int? attackHexCoords = GetBestAttackHex(attacker, clickedUnit);
-
-                    if (attackHexCoords.HasValue)
-                    {
-                        Vector2Int targetCoords = attackHexCoords.Value;
-
-                        List<Vector2Int> pathCoords = HexPathfinding.ReconstructPath(
-                            attacker.hexCoords,
-                            targetCoords,
-                            currentPathMap,
-                            attacker.data.isFlyer
-                        );
-
-                        List<GameObject> pathHexes = ConvertCoordsToGameObjects(pathCoords);
-
-                        DispatchCommand(new AttackUnitCommand(this, attacker, clickedUnit, pathHexes, targetCoords));
-                    }
-                }
             }
-            // --- œ≈–≈Ã≤Ÿ≈ÕÕﬂ Õ¿ œŒ–Œ∆Õ≤… √≈ — ---
-            else if (clickedHex != null && clickedHex.walkable)
-            {
-                Vector2Int targetCoords = new Vector2Int(clickedHex.x, clickedHex.y);
+        }
 
-                if (!IsHexOccupied(targetCoords) && currentPathMap != null && currentPathMap.ContainsKey(targetCoords) && targetCoords != turnManager.activeUnit.hexCoords)
-                {
-                    List<Vector2Int> pathCoords = HexPathfinding.ReconstructPath(
-                        turnManager.activeUnit.hexCoords,
-                        targetCoords,
-                        currentPathMap,
-                        turnManager.activeUnit.data.isFlyer
+
+        if (clickedUnit == null &&
+            clickedHex != null)
+        {
+            Vector2Int hexCoords =
+                new Vector2Int(
+                    clickedHex.x,
+                    clickedHex.y
+                );
+
+
+            clickedUnit =
+                GetUnitAtHex(
+                    hexCoords
+                );
+        }
+
+
+        // Enemy click.
+        if (clickedUnit != null &&
+            clickedUnit.teamId !=
+            turnManager.activeUnit.teamId &&
+            clickedUnit.stackSize > 0)
+        {
+            BattleUnit attacker =
+                turnManager.activeUnit;
+
+
+            int distance =
+                HexUtils.GetHexDistance(
+                    attacker.hexCoords,
+                    clickedUnit.hexCoords
+                );
+
+
+            bool isEnemyAdjacent =
+                CheckIfEnemyIsAdjacent(
+                    attacker
+                );
+
+
+            if (attacker
+                .CanAttackWithoutMoving(
+                    clickedUnit,
+                    distance,
+                    isEnemyAdjacent
+                ))
+            {
+                DispatchCommand(
+                    new AttackUnitCommand(
+                        this,
+                        attacker,
+                        clickedUnit
+                    )
+                );
+            }
+            else
+            {
+                Vector2Int? attackHexCoords =
+                    GetBestAttackHex(
+                        attacker,
+                        clickedUnit
                     );
 
-                    List<GameObject> pathHexes = ConvertCoordsToGameObjects(pathCoords);
 
-                    DispatchCommand(new MoveUnitCommand(this, turnManager.activeUnit, pathHexes, targetCoords));
+                if (attackHexCoords.HasValue)
+                {
+                    Vector2Int targetCoords =
+                        attackHexCoords.Value;
+
+
+                    List<Vector2Int> pathCoords =
+                        HexPathfinding
+                            .ReconstructPath(
+                                attacker.hexCoords,
+                                targetCoords,
+                                currentPathMap,
+                                attacker.data.isFlyer
+                            );
+
+
+                    List<GameObject> pathHexes =
+                        ConvertCoordsToGameObjects(
+                            pathCoords
+                        );
+
+
+                    DispatchCommand(
+                        new AttackUnitCommand(
+                            this,
+                            attacker,
+                            clickedUnit,
+                            pathHexes,
+                            targetCoords
+                        )
+                    );
                 }
+            }
+
+
+            return;
+        }
+
+
+        // Empty hex click.
+        if (clickedHex != null &&
+            clickedHex.walkable)
+        {
+            Vector2Int targetCoords =
+                new Vector2Int(
+                    clickedHex.x,
+                    clickedHex.y
+                );
+
+
+            if (!IsHexOccupied(
+                    targetCoords) &&
+                currentPathMap != null &&
+                currentPathMap.ContainsKey(
+                    targetCoords
+                ) &&
+                targetCoords !=
+                turnManager.activeUnit.hexCoords)
+            {
+                List<Vector2Int> pathCoords =
+                    HexPathfinding
+                        .ReconstructPath(
+                            turnManager.activeUnit
+                                .hexCoords,
+                            targetCoords,
+                            currentPathMap,
+                            turnManager.activeUnit
+                                .data
+                                .isFlyer
+                        );
+
+
+                List<GameObject> pathHexes =
+                    ConvertCoordsToGameObjects(
+                        pathCoords
+                    );
+
+
+                DispatchCommand(
+                    new MoveUnitCommand(
+                        this,
+                        turnManager.activeUnit,
+                        pathHexes,
+                        targetCoords
+                    )
+                );
             }
         }
     }
 
-    private bool IsInsideGrid(Vector2Int coords)
+
+    private bool IsInsideGrid(
+        Vector2Int coords)
     {
-        return gridManager != null
-            && gridManager.gridArray != null
-            && coords.x >= 0 && coords.x < gridManager.columns
-            && coords.y >= 0 && coords.y < gridManager.rows;
+        return
+            gridManager != null &&
+            gridManager.gridArray != null &&
+            coords.x >= 0 &&
+            coords.x < gridManager.columns &&
+            coords.y >= 0 &&
+            coords.y < gridManager.rows;
     }
 
-    private void DispatchCommand(IBattleCommand command)
+
+    private void DispatchCommand(
+        IBattleCommand command)
     {
-        if (command == null) return;
-        ExecuteAction(() => command.Execute(OnActionComplete));
+        if (command == null)
+            return;
+
+
+        ExecuteAction(
+            () =>
+                command.Execute(
+                    OnActionComplete
+                )
+        );
     }
 
-    public BattleUnit GetUnitAtHex(Vector2Int coords)
+
+    public BattleUnit GetUnitAtHex(
+        Vector2Int coords)
     {
-        foreach (var unit in turnManager.allUnits)
+        if (turnManager == null)
+            return null;
+
+
+        foreach (BattleUnit unit
+                 in turnManager.allUnits)
         {
-            if (unit != null && unit.stackSize > 0 && unit.hexCoords == coords)
+            if (unit != null &&
+                unit.stackSize > 0 &&
+                unit.hexCoords == coords)
+            {
                 return unit;
+            }
         }
+
+
         return null;
     }
 
-    private List<GameObject> ConvertCoordsToGameObjects(List<Vector2Int> coordsList)
-    {
-        List<GameObject> hexes = new List<GameObject>();
-        if (coordsList == null) return hexes;
 
-        foreach (var coord in coordsList)
+    private List<GameObject>
+        ConvertCoordsToGameObjects(
+            List<Vector2Int> coordsList)
+    {
+        List<GameObject> hexes =
+            new List<GameObject>();
+
+
+        if (coordsList == null)
+            return hexes;
+
+
+        foreach (Vector2Int coord
+                 in coordsList)
         {
-            if (IsInsideGrid(coord))
-            {
-                hexes.Add(gridManager.gridArray[coord.x, coord.y]);
-            }
+            if (!IsInsideGrid(coord))
+                continue;
+
+
+            GameObject hex =
+                gridManager
+                    .gridArray[
+                        coord.x,
+                        coord.y
+                    ];
+
+
+            if (hex != null)
+                hexes.Add(hex);
         }
+
+
         return hexes;
     }
 
-    private Vector2Int? GetBestAttackHex(BattleUnit attacker, BattleUnit target)
+
+    private Vector2Int?
+        GetBestAttackHex(
+            BattleUnit attacker,
+            BattleUnit target)
     {
-        if (attacker == null || target == null || !IsInsideGrid(target.hexCoords)) return null;
-
-        List<Vector2Int> neighbors = HexPathfinding.GetNeighbors(target.hexCoords);
-        Vector2Int? bestHex = null;
-        int minDistance = int.MaxValue;
-
-        foreach (var hexCoords in neighbors)
+        if (attacker == null ||
+            target == null ||
+            !IsInsideGrid(
+                target.hexCoords))
         {
-            if (!IsInsideGrid(hexCoords)) continue;
+            return null;
+        }
 
-            if (currentPathMap == null || !currentPathMap.ContainsKey(hexCoords)) continue;
 
-            GameObject hexObj = gridManager.gridArray[hexCoords.x, hexCoords.y];
-            if (hexObj == null) continue;
+        List<Vector2Int> neighbors =
+            HexPathfinding
+                .GetNeighbors(
+                    target.hexCoords
+                );
 
-            BattleHex stat = hexObj.GetComponent<BattleHex>();
-            if (stat == null || !stat.walkable || IsHexOccupied(hexCoords)) continue;
 
-            int distToAttacker = HexUtils.GetHexDistance(attacker.hexCoords, hexCoords);
-            if (distToAttacker < minDistance)
+        Vector2Int? bestHex =
+            null;
+
+
+        int minDistance =
+            int.MaxValue;
+
+
+        foreach (Vector2Int hexCoords
+                 in neighbors)
+        {
+            if (!IsInsideGrid(
+                    hexCoords))
             {
-                minDistance = distToAttacker;
-                bestHex = hexCoords;
+                continue;
+            }
+
+
+            if (currentPathMap == null ||
+                !currentPathMap
+                    .ContainsKey(
+                        hexCoords
+                    ))
+            {
+                continue;
+            }
+
+
+            GameObject hexObj =
+                gridManager
+                    .gridArray[
+                        hexCoords.x,
+                        hexCoords.y
+                    ];
+
+
+            if (hexObj == null)
+                continue;
+
+
+            BattleHex stat =
+                hexObj.GetComponent<
+                    BattleHex>();
+
+
+            if (stat == null ||
+                !stat.walkable ||
+                IsHexOccupied(
+                    hexCoords))
+            {
+                continue;
+            }
+
+
+            int distToAttacker =
+                HexUtils.GetHexDistance(
+                    attacker.hexCoords,
+                    hexCoords
+                );
+
+
+            if (distToAttacker <
+                minDistance)
+            {
+                minDistance =
+                    distToAttacker;
+
+                bestHex =
+                    hexCoords;
             }
         }
+
 
         return bestHex;
     }
 
+
     private void HighlightMoveArea()
     {
         ClearHighlights();
-        if (currentActiveUnit == null || currentActiveUnit.teamId == 1 || currentActiveUnit.stackSize <= 0) return;
 
-        HashSet<Vector2Int> blockedHexes = new HashSet<Vector2Int>();
 
-        BattleHex[] allHexes = FindObjectsByType<BattleHex>(FindObjectsSortMode.None);
-        foreach (var hex in allHexes)
+        if (currentActiveUnit == null ||
+            currentActiveUnit.teamId == 1 ||
+            currentActiveUnit.stackSize <= 0)
         {
-            if (!hex.walkable) blockedHexes.Add(new Vector2Int(hex.x, hex.y));
+            return;
         }
 
-        foreach (var unit in turnManager.allUnits)
+
+        HashSet<Vector2Int> blockedHexes =
+            new HashSet<Vector2Int>();
+
+
+        BattleHex[] allHexes =
+            FindObjectsByType<BattleHex>(
+                FindObjectsSortMode.None
+            );
+
+
+        foreach (BattleHex hex in allHexes)
         {
-            if (unit != null && unit.stackSize > 0)
+            if (hex == null)
+                continue;
+
+
+            if (hex.gameObject.scene !=
+                gameObject.scene)
             {
-                blockedHexes.Add(unit.hexCoords);
+                continue;
+            }
+
+
+            if (!hex.walkable)
+            {
+                blockedHexes.Add(
+                    new Vector2Int(
+                        hex.x,
+                        hex.y
+                    )
+                );
             }
         }
 
-        Vector2Int start = currentActiveUnit.hexCoords;
-        bool isFlyer = currentActiveUnit.data.isFlyer;
-        int speed = currentActiveUnit.data.speed;
 
-        currentPathMap = HexPathfinding.FindReachableArea(
-            start,
-            speed,
-            isFlyer,
-            blockedHexes,
-            gridManager.columns,
-            gridManager.rows
-        );
-
-        foreach (var hex in allHexes)
+        foreach (BattleUnit unit
+                 in turnManager.allUnits)
         {
-            Vector2Int hexCoords = new Vector2Int(hex.x, hex.y);
-
-            if (!hex.walkable || IsHexOccupied(hexCoords)) continue;
-
-            if (currentPathMap.ContainsKey(hexCoords) && hexCoords != start)
+            if (unit != null &&
+                unit.stackSize > 0)
             {
-                SetHexColor(hex.gameObject, moveHighlightColor);
+                blockedHexes.Add(
+                    unit.hexCoords
+                );
             }
         }
+
+
+        Vector2Int start =
+            currentActiveUnit.hexCoords;
+
+
+        bool isFlyer =
+            currentActiveUnit.data.isFlyer;
+
+
+        int speed =
+            currentActiveUnit.data.speed;
+
+
+        currentPathMap =
+            HexPathfinding
+                .FindReachableArea(
+                    start,
+                    speed,
+                    isFlyer,
+                    blockedHexes,
+                    gridManager.columns,
+                    gridManager.rows
+                );
+
+
+        foreach (BattleHex hex in allHexes)
+        {
+            if (hex == null)
+                continue;
+
+
+            if (hex.gameObject.scene !=
+                gameObject.scene)
+            {
+                continue;
+            }
+
+
+            Vector2Int hexCoords =
+                new Vector2Int(
+                    hex.x,
+                    hex.y
+                );
+
+
+            if (!hex.walkable ||
+                IsHexOccupied(
+                    hexCoords))
+            {
+                continue;
+            }
+
+
+            if (currentPathMap.ContainsKey(
+                    hexCoords) &&
+                hexCoords != start)
+            {
+                SetHexColor(
+                    hex.gameObject,
+                    moveHighlightColor
+                );
+            }
+        }
+
 
         if (IsInsideGrid(start))
         {
-            GameObject activeHex = gridManager.gridArray[start.x, start.y];
-            SetHexColor(activeHex, activePlayerColor);
+            GameObject activeHex =
+                gridManager
+                    .gridArray[
+                        start.x,
+                        start.y
+                    ];
+
+
+            SetHexColor(
+                activeHex,
+                activePlayerColor
+            );
         }
 
-        List<BattleUnit> attackableTargets = GetAttackableTargets(currentActiveUnit);
-        foreach (var target in attackableTargets)
-        {
-            if (target == null || !IsInsideGrid(target.hexCoords)) continue;
 
-            GameObject targetHex = gridManager.gridArray[target.hexCoords.x, target.hexCoords.y];
-            SetHexColor(targetHex, enemyTargetColor);
+        List<BattleUnit> attackableTargets =
+            GetAttackableTargets(
+                currentActiveUnit
+            );
+
+
+        foreach (BattleUnit target
+                 in attackableTargets)
+        {
+            if (target == null ||
+                !IsInsideGrid(
+                    target.hexCoords))
+            {
+                continue;
+            }
+
+
+            GameObject targetHex =
+                gridManager
+                    .gridArray[
+                        target.hexCoords.x,
+                        target.hexCoords.y
+                    ];
+
+
+            SetHexColor(
+                targetHex,
+                enemyTargetColor
+            );
         }
     }
 
-    private List<BattleUnit> GetAttackableTargets(BattleUnit attacker)
+
+    private List<BattleUnit>
+        GetAttackableTargets(
+            BattleUnit attacker)
     {
-        List<BattleUnit> targets = new List<BattleUnit>();
-        if (attacker == null || attacker.stackSize <= 0) return targets;
+        List<BattleUnit> targets =
+            new List<BattleUnit>();
 
-        bool isBlockedByEnemy = CheckIfEnemyIsAdjacent(attacker);
 
-        foreach (var enemy in turnManager.allUnits)
+        if (attacker == null ||
+            attacker.stackSize <= 0)
         {
-            if (enemy == null || enemy.stackSize <= 0 || enemy.teamId == attacker.teamId || !IsInsideGrid(enemy.hexCoords))
-                continue;
+            return targets;
+        }
 
-            int dist = HexUtils.GetHexDistance(attacker.hexCoords, enemy.hexCoords);
 
-            if (attacker.CanAttackWithoutMoving(enemy, dist, isBlockedByEnemy) || GetBestAttackHex(attacker, enemy) != null)
+        bool isBlockedByEnemy =
+            CheckIfEnemyIsAdjacent(
+                attacker
+            );
+
+
+        foreach (BattleUnit enemy
+                 in turnManager.allUnits)
+        {
+            if (enemy == null ||
+                enemy.stackSize <= 0 ||
+                enemy.teamId ==
+                attacker.teamId ||
+                !IsInsideGrid(
+                    enemy.hexCoords))
             {
-                targets.Add(enemy);
+                continue;
+            }
+
+
+            int distance =
+                HexUtils.GetHexDistance(
+                    attacker.hexCoords,
+                    enemy.hexCoords
+                );
+
+
+            if (attacker
+                    .CanAttackWithoutMoving(
+                        enemy,
+                        distance,
+                        isBlockedByEnemy
+                    )
+                ||
+                GetBestAttackHex(
+                    attacker,
+                    enemy
+                ) != null)
+            {
+                targets.Add(
+                    enemy
+                );
             }
         }
+
 
         return targets;
     }
 
-    private void SetHexColor(GameObject hexObj, Color color)
-    {
-        if (hexObj == null) return;
 
-        SpriteRenderer sr = null;
-        Transform innerTile = hexObj.transform.Find("InnerTile");
+    private void SetHexColor(
+        GameObject hexObj,
+        Color color)
+    {
+        if (hexObj == null)
+            return;
+
+
+        SpriteRenderer sr =
+            null;
+
+
+        Transform innerTile =
+            hexObj.transform.Find(
+                "InnerTile"
+            );
+
+
         if (innerTile != null)
         {
-            sr = innerTile.GetComponent<SpriteRenderer>();
-        }
-        if (sr == null)
-        {
-            sr = hexObj.GetComponent<SpriteRenderer>();
+            sr =
+                innerTile
+                    .GetComponent<
+                        SpriteRenderer>();
         }
 
-        if (sr != null)
+
+        if (sr == null)
         {
-            if (!originalColors.ContainsKey(sr))
-            {
-                originalColors[sr] = sr.color;
-            }
-            sr.color = color;
+            sr =
+                hexObj.GetComponent<
+                    SpriteRenderer>();
         }
+
+
+        if (sr == null)
+            return;
+
+
+        if (!originalColors
+            .ContainsKey(sr))
+        {
+            originalColors[sr] =
+                sr.color;
+        }
+
+
+        sr.color =
+            color;
     }
+
 
     private void ClearHighlights()
     {
-        foreach (var pair in originalColors)
+        foreach (
+            KeyValuePair<SpriteRenderer, Color>
+                pair
+            in originalColors)
         {
             if (pair.Key != null)
             {
-                pair.Key.color = pair.Value;
+                pair.Key.color =
+                    pair.Value;
             }
         }
+
+
         originalColors.Clear();
     }
 
-    private bool IsHexOccupied(Vector2Int coords)
+
+    private bool IsHexOccupied(
+        Vector2Int coords)
     {
-        return GetUnitAtHex(coords) != null;
+        return
+            GetUnitAtHex(coords) != null;
     }
 
-    private void ExecuteAction(System.Action action)
+
+    private void ExecuteAction(
+        System.Action action)
     {
-        isProcessingAction = true;
+        if (action == null)
+            return;
+
+
+        isProcessingAction =
+            true;
+
+
         ClearHighlights();
+
+
         action.Invoke();
     }
 
+
     private void OnActionComplete()
     {
-        isProcessingAction = false;
-        turnManager.EndTurn();
+        isProcessingAction =
+            false;
+
+
+        if (turnManager != null)
+        {
+            turnManager.EndTurn();
+        }
     }
 
-    private bool CheckIfEnemyIsAdjacent(BattleUnit unit)
+
+    private bool CheckIfEnemyIsAdjacent(
+        BattleUnit unit)
     {
-        foreach (var other in turnManager.allUnits)
+        if (unit == null ||
+            turnManager == null)
         {
-            if (other != null && other.teamId != unit.teamId && other.stackSize > 0)
+            return false;
+        }
+
+
+        foreach (BattleUnit other
+                 in turnManager.allUnits)
+        {
+            if (other == null)
+                continue;
+
+
+            if (other.teamId ==
+                unit.teamId)
             {
-                if (HexUtils.GetHexDistance(unit.hexCoords, other.hexCoords) == 1) return true;
+                continue;
+            }
+
+
+            if (other.stackSize <= 0)
+                continue;
+
+
+            if (HexUtils
+                    .GetHexDistance(
+                        unit.hexCoords,
+                        other.hexCoords
+                    ) == 1)
+            {
+                return true;
             }
         }
+
+
         return false;
     }
 
+
     public void RefreshAfterLoad()
     {
-        isProcessingAction = false;
-        currentActiveUnit = null;
-        currentPathMap = null;
+        isProcessingAction =
+            false;
+
+
+        currentActiveUnit =
+            null;
+
+
+        currentPathMap =
+            null;
+
+
         ClearHighlights();
 
-        if (turnManager != null && gridManager != null && turnManager.activeUnit != null && turnManager.activeUnit.stackSize > 0)
+
+        FindBattleReferences();
+
+
+        if (turnManager != null &&
+            gridManager != null &&
+            turnManager.activeUnit != null &&
+            turnManager.activeUnit.stackSize > 0)
         {
-            currentActiveUnit = turnManager.activeUnit;
+            currentActiveUnit =
+                turnManager.activeUnit;
+
+
             HighlightMoveArea();
         }
     }
 
+
     public void ForceRefreshTurnHighlight()
     {
-        currentActiveUnit = null;
-        currentPathMap = null;
+        currentActiveUnit =
+            null;
+
+
+        currentPathMap =
+            null;
+
+
         ClearHighlights();
 
-        if (turnManager != null && gridManager != null && turnManager.activeUnit != null && turnManager.activeUnit.stackSize > 0 && !isProcessingAction)
+
+        FindBattleReferences();
+
+
+        if (turnManager != null &&
+            gridManager != null &&
+            turnManager.activeUnit != null &&
+            turnManager.activeUnit.stackSize > 0 &&
+            !isProcessingAction)
         {
-            currentActiveUnit = turnManager.activeUnit;
+            currentActiveUnit =
+                turnManager.activeUnit;
+
+
             HighlightMoveArea();
         }
     }

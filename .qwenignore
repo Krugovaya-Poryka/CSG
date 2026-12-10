@@ -1,0 +1,17 @@
+Library/
+Temp/
+Logs/
+Obj/
+obj/
+Build/
+Builds/
+UserSettings/
+.git/
+.vs/
+.idea/
+MemoryCaptures/
+*.csproj
+*.sln
+*.dll
+*.pdb
+*.log

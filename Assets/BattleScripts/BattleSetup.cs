@@ -6,98 +6,231 @@ public class BattleSetup : MonoBehaviour
     public TurnManager turnManager;
     public GameObject unitPrefab;
 
-    [Header("Герої бою")]
+
+    [Header("Battle armies")]
     public HeroArmy playerHero;
     public HeroArmy enemyHero;
 
-    void Start()
+
+    private void Start()
     {
         Debug.Log("--- BattleSetup Start ---");
 
-        if (playerHero == null || enemyHero == null)
+        if (BattleSession.Active)
         {
-            Debug.LogError("ПОМИЛКА: Не заповнено PlayerHero або EnemyHero в Inspector!");
+            playerHero =
+                BattleSession.AttackerArmy;
+
+            enemyHero =
+                BattleSession.DefenderArmy;
+        }
+
+        if (playerHero == null ||
+            enemyHero == null)
+        {
+            Debug.LogError(
+                "BattleSetup: armies are missing."
+            );
+
             return;
         }
 
         if (gridManager == null)
         {
-            Debug.LogError("ПОМИЛКА: Не заповнено GridManager в Inspector!");
+            Debug.LogError(
+                "BattleSetup: GridManager is missing."
+            );
+
             return;
         }
 
         if (unitPrefab == null)
         {
-            Debug.LogError("ПОМИЛКА: Не перетягнуто UnitPrefab в Inspector!");
+            Debug.LogError(
+                "BattleSetup: UnitPrefab is missing."
+            );
+
             return;
         }
 
-        InitializeBattle(playerHero, enemyHero);
+        InitializeBattle(
+            playerHero,
+            enemyHero
+        );
     }
 
-    public void InitializeBattle(HeroArmy attacker, HeroArmy defender)
+
+    public void InitializeBattle(
+        HeroArmy attacker,
+        HeroArmy defender)
     {
-        Debug.Log("Починаємо спавн армій...");
-        SpawnArmy(attacker, teamId: 0, targetColumn: 0);
-        SpawnArmy(defender, teamId: 1, targetColumn: gridManager.columns - 1);
+        Debug.Log(
+            "BattleSetup: spawning armies."
+        );
+
+        SpawnArmy(
+            attacker,
+            0,
+            0
+        );
+
+        SpawnArmy(
+            defender,
+            1,
+            gridManager.columns - 1
+        );
 
         if (turnManager != null)
         {
-            // Передаємо ім'я героя гравця у TurnManager
-            turnManager.playerHeroName = attacker.heroName;
+            turnManager.playerHeroName =
+                attacker != null
+                    ? attacker.heroName
+                    : "Hero";
 
             turnManager.StartBattle();
         }
     }
 
-    private void SpawnArmy(HeroArmy army, int teamId, int targetColumn)
+
+    private void SpawnArmy(
+        HeroArmy army,
+        int teamId,
+        int targetColumn)
     {
-        int[] startRows = new int[] { 10, 8, 6, 5, 4, 2, 0 };
-
-        Debug.Log($"Спавн для {army.heroName} (Team {teamId}). Слотів: {army.slots.Length}");
-
-        for (int i = 0; i < army.slots.Length; i++)
+        if (army == null ||
+            army.slots == null)
         {
-            if (i >= startRows.Length) break;
+            Debug.LogError(
+                "BattleSetup: army or slots are null."
+            );
 
-            var slot = army.slots[i];
+            return;
+        }
+
+        int[] startRows =
+        {
+            10,
+            8,
+            6,
+            5,
+            4,
+            2,
+            0
+        };
+
+        Debug.Log(
+            "Spawning army for " +
+            army.heroName +
+            " Team " +
+            teamId
+        );
+
+        for (int i = 0;
+             i < army.slots.Length;
+             i++)
+        {
+            if (i >= startRows.Length)
+                break;
+
+            ArmySlot slot =
+                army.slots[i];
 
             if (slot.unitData == null)
-            {
-                Debug.LogWarning($"Слот {i}: порожній (UnitData == null)");
                 continue;
-            }
 
             if (slot.count <= 0)
-            {
-                Debug.LogWarning($"Слот {i}: Кількість ({slot.count}) <= 0");
                 continue;
-            }
 
-            int row = startRows[i];
+            int row =
+                startRows[i];
 
             if (gridManager.gridArray == null)
             {
-                Debug.LogError("ПОМИЛКА: Сітка gridArray досі NULL! Змініть Start() на Awake() у HexGridManager.");
+                Debug.LogError(
+                    "BattleSetup: gridArray is null."
+                );
+
                 return;
             }
 
-            GameObject hex = gridManager.gridArray[targetColumn, row];
-            Vector3 spawnPos = hex.transform.position;
+            if (targetColumn < 0 ||
+                targetColumn >= gridManager.columns)
+            {
+                continue;
+            }
 
-            Debug.Log($"Створюємо {slot.unitData.name} ({slot.count} шт) на гексі [{targetColumn}, {row}]");
+            if (row < 0 ||
+                row >= gridManager.rows)
+            {
+                continue;
+            }
 
-            GameObject unitObj = Instantiate(unitPrefab, spawnPos, Quaternion.identity);
+            GameObject hex =
+                gridManager.gridArray[
+                    targetColumn,
+                    row
+                ];
 
-            // Забираємо всі посилання зі старого BattleUnit на префабі, щоб нічого не загубилось
-            BattleUnit templateUnit = unitObj.GetComponent<BattleUnit>();
-            var savedDamageText = templateUnit != null ? templateUnit.damageTextPrefab : null;
-            var savedSprite = templateUnit != null ? templateUnit.unitSprite : null;
-            var savedTexture = templateUnit != null ? templateUnit.textureChild : null;
-            var savedStackText = templateUnit != null ? templateUnit.stackText : null;
-            var savedStackBg = templateUnit != null ? templateUnit.stackBgImage : null;
-            var savedPlayerColor = templateUnit != null ? templateUnit.playerColor : new Color(24f / 255f, 113f / 255f, 202f / 255f, 1f);
-            var savedEnemyColor = templateUnit != null ? templateUnit.enemyColor : new Color(195f / 255f, 19f / 255f, 19f / 255f, 1f);
+            if (hex == null)
+                continue;
+
+            Vector3 spawnPos =
+                hex.transform.position;
+
+            GameObject unitObj =
+                Instantiate(
+                    unitPrefab,
+                    spawnPos,
+                    Quaternion.identity
+                );
+
+            BattleUnit templateUnit =
+                unitObj.GetComponent<BattleUnit>();
+
+            GameObject savedDamageText =
+                templateUnit != null
+                    ? templateUnit.damageTextPrefab
+                    : null;
+
+            SpriteRenderer savedSprite =
+                templateUnit != null
+                    ? templateUnit.unitSprite
+                    : null;
+
+            Transform savedTexture =
+                templateUnit != null
+                    ? templateUnit.textureChild
+                    : null;
+
+            TMPro.TMP_Text savedStackText =
+                templateUnit != null
+                    ? templateUnit.stackText
+                    : null;
+
+            UnityEngine.UI.Image savedStackBg =
+                templateUnit != null
+                    ? templateUnit.stackBgImage
+                    : null;
+
+            Color savedPlayerColor =
+                templateUnit != null
+                    ? templateUnit.playerColor
+                    : new Color(
+                        24f / 255f,
+                        113f / 255f,
+                        202f / 255f,
+                        1f
+                    );
+
+            Color savedEnemyColor =
+                templateUnit != null
+                    ? templateUnit.enemyColor
+                    : new Color(
+                        195f / 255f,
+                        19f / 255f,
+                        19f / 255f,
+                        1f
+                    );
 
             if (templateUnit != null)
             {
@@ -105,39 +238,121 @@ public class BattleSetup : MonoBehaviour
             }
 
             BattleUnit bUnit;
+
             if (slot.unitData.isRanged)
-                bUnit = unitObj.AddComponent<RangedBattleUnit>();
-            else
-                bUnit = unitObj.AddComponent<MeleeBattleUnit>();
-
-            if (bUnit != null)
             {
-                bUnit.damageTextPrefab = savedDamageText;
-                bUnit.unitSprite = savedSprite;
-                bUnit.textureChild = savedTexture;
-                bUnit.stackText = savedStackText;
-                bUnit.stackBgImage = savedStackBg;
-                bUnit.playerColor = savedPlayerColor;
-                bUnit.enemyColor = savedEnemyColor;
-
-                bUnit.Init(slot.unitData, slot.count, teamId);
-                bUnit.hexCoords = new Vector2Int(targetColumn, row);
+                bUnit =
+                    unitObj.AddComponent<
+                        RangedBattleUnit>();
+            }
+            else
+            {
+                bUnit =
+                    unitObj.AddComponent<
+                        MeleeBattleUnit>();
             }
 
-            if (teamId == 1 && bUnit != null)
+            bUnit.damageTextPrefab =
+                savedDamageText;
+
+            bUnit.unitSprite =
+                savedSprite;
+
+            bUnit.textureChild =
+                savedTexture;
+
+            bUnit.stackText =
+                savedStackText;
+
+            bUnit.stackBgImage =
+                savedStackBg;
+
+            bUnit.playerColor =
+                savedPlayerColor;
+
+            bUnit.enemyColor =
+                savedEnemyColor;
+
+            bUnit.Init(
+                slot.unitData,
+                slot.count,
+                teamId
+            );
+
+            bUnit.hexCoords =
+                new Vector2Int(
+                    targetColumn,
+                    row
+                );
+
+
+            BattleArmyBinding binding =
+                unitObj.AddComponent<
+                    BattleArmyBinding>();
+
+            binding.sourceArmy =
+                army;
+
+            binding.sourceSlotIndex =
+                i;
+
+
+            HeroController sourceHero =
+                null;
+
+            if (BattleSession.Active)
             {
-                bUnit.FaceTarget(bUnit.transform.position + Vector3.left);
+                if (teamId == 0)
+                {
+                    sourceHero =
+                        BattleSession.AttackerHero;
+                }
+                else
+                {
+                    sourceHero =
+                        BattleSession.DefenderHero;
+                }
+            }
+
+            if (sourceHero != null)
+            {
+                BattleHeroBonus bonus =
+                    unitObj.AddComponent<
+                        BattleHeroBonus>();
+
+                bonus.attack =
+                    sourceHero.Attack;
+
+                bonus.defense =
+                    sourceHero.Defense;
+            }
+
+
+            if (teamId == 1)
+            {
+                bUnit.FaceTarget(
+                    bUnit.transform.position +
+                    Vector3.left
+                );
 
                 AIUnit ai = unitObj.GetComponent<AIUnit>();
+
                 if (ai == null)
                 {
-                    ai = unitObj.AddComponent<AIUnit>();
+                    ai =
+                        unitObj.AddComponent<AIUnit>();
                 }
+
                 ai.BindBattleUnit(bUnit);
             }
 
+
             if (turnManager != null)
-                turnManager.allUnits.Add(bUnit);
+            {
+                turnManager.allUnits.Add(
+                    bUnit
+                );
+            }
         }
     }
 }

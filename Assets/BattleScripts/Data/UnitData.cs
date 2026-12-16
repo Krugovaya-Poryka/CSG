@@ -5,9 +5,12 @@ public class UnitData : ScriptableObject
 {
     public string unitName;
 
+    [Header("Анімації (необов'язково)")]
+    public UnitAnimationSet animations; // Якщо задано, перекриває idleSprite/attackSprite
+
     [Header("Спрайти")]
-    public Sprite idleSprite; // Текстура у спокої
-    public Sprite attackSprite; // Текстура під час атаки
+    public Sprite idleSprite; // Текстура у спокої (запасний варіант без анімацій)
+    public Sprite attackSprite; // Текстура під час атаки (запасний варіант без анімацій)
     public Sprite lossSprite; // Текстура на екрані втрат
 
     [Header("Базові характеристики")]

@@ -21,7 +21,7 @@ public class HexGridManager : MonoBehaviour
     [Header("Налаштування сітки ліній")]
     public Color gridLineColor = new Color(0f, 0f, 0f, 1f);
     public float gridLineWidth = 0.05f;
-    public Material lineMaterial;
+    private Material sharedLineMaterial;
 
     void Awake()
     {  
@@ -89,11 +89,16 @@ public class HexGridManager : MonoBehaviour
 
     void CreateLineSegment(Vector2 p1, Vector2 p2, Transform parent)
     {
+        if (sharedLineMaterial == null)
+        {
+            sharedLineMaterial = new Material(Shader.Find("Sprites/Default"));
+        }
+
         GameObject lineObj = new GameObject("GridEdge");
         lineObj.transform.SetParent(parent);
 
         LineRenderer lr = lineObj.AddComponent<LineRenderer>();
-        lr.material = lineMaterial != null ? lineMaterial : new Material(Shader.Find("Sprites/Default"));
+        lr.sharedMaterial = sharedLineMaterial;
         lr.startColor = gridLineColor;
         lr.endColor = gridLineColor;
         lr.startWidth = gridLineWidth;
@@ -101,7 +106,6 @@ public class HexGridManager : MonoBehaviour
         lr.positionCount = 2;
         lr.useWorldSpace = true;
 
-        // Z = -0.01f виносить лінію трохи вперед перед спрайтами гексів
         lr.SetPosition(0, new Vector3(p1.x, p1.y, -0.01f));
         lr.SetPosition(1, new Vector3(p2.x, p2.y, -0.01f));
     }
@@ -172,26 +176,12 @@ public class HexGridManager : MonoBehaviour
     public List<GameObject> GetHexNeighbors(int q, int r)
     {
         List<GameObject> neighbors = new List<GameObject>();
-        bool isOdd = (r % 2 != 0);
 
-        Vector2Int[] offsets = isOdd ? new Vector2Int[] {
-            new Vector2Int(1, 0), new Vector2Int(-1, 0),
-            new Vector2Int(0, 1), new Vector2Int(0, -1),
-            new Vector2Int(1, 1), new Vector2Int(1, -1)
-        } : new Vector2Int[] {
-            new Vector2Int(1, 0), new Vector2Int(-1, 0),
-            new Vector2Int(0, 1), new Vector2Int(0, -1),
-            new Vector2Int(-1, 1), new Vector2Int(-1, -1)
-        };
-
-        foreach (var offset in offsets)
+        foreach (Vector2Int n in HexPathfinding.GetNeighbors(new Vector2Int(q, r)))
         {
-            int nQ = q + offset.x;
-            int nR = r + offset.y;
-
-            if (nQ >= 0 && nQ < columns && nR >= 0 && nR < rows)
+            if (n.x >= 0 && n.x < columns && n.y >= 0 && n.y < rows)
             {
-                neighbors.Add(gridArray[nQ, nR]);
+                neighbors.Add(gridArray[n.x, n.y]);
             }
         }
 

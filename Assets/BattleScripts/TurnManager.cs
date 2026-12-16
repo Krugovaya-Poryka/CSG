@@ -20,6 +20,10 @@ public class TurnManager : MonoBehaviour
 
     public void SetState(IBattleState newState)
     {
+        string from = currentState != null ? currentState.GetType().Name : "none";
+        string to = newState != null ? newState.GetType().Name : "none";
+        Debug.Log($"[State] {from} -> {to}");
+
         if (currentState != null)
         {
             currentState.Exit(this);
@@ -156,6 +160,28 @@ public class TurnManager : MonoBehaviour
 
     public void RestoreActiveUnit(BattleUnit targetActiveUnit)
     {
+        // Зупиняємо все, що відбувалося до завантаження: рух, атаки, хід ШІ, запланований EndTurn
+        CancelInvoke(nameof(EndTurn));
+        isSurrendered = false;
+
+        if (registeredUnits != null)
+        {
+            foreach (var u in registeredUnits)
+            {
+                if (u != null) u.StopAllCoroutines();
+            }
+        }
+
+        foreach (var ai in FindObjectsByType<AIUnit>(FindObjectsSortMode.None))
+        {
+            if (ai != null) ai.StopAllCoroutines();
+        }
+
+        if (inputHandler == null)
+            inputHandler = FindAnyObjectByType<BattleInputHandler>();
+        if (inputHandler != null)
+            inputHandler.StopAllCoroutines();
+
         allUnits.RemoveAll(u => u == null || u.stackSize <= 0);
 
         if (registeredUnits != null)

@@ -14,5 +14,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/CastleScene.unity
     guid: e8d8ec097bcd8cd448945aa63f970e97
+  - enabled: 1
+    path: Assets/Scenes/BattleScene.unity
+    guid: 0532d6f3c40c80244adf4e2f39bcb88a
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

@@ -38,7 +38,9 @@ public class SurrenderConfirmationUI : MonoBehaviour
 
         if (turnManager != null)
         {
-            turnManager.Surrender();
+            // Патерн Command: здача виконується як окрема команда
+            IBattleCommand command = new SurrenderCommand(turnManager);
+            command.Execute(null);
         }
     }
 

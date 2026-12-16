@@ -5,7 +5,7 @@ public class BattleSetup : MonoBehaviour
     public HexGridManager gridManager;
     public TurnManager turnManager;
     public GameObject unitPrefab;
-
+    public AIManager.AIDifficulty aiDifficulty;
 
     [Header("Battle armies")]
     public HeroArmy playerHero;
@@ -330,20 +330,14 @@ public class BattleSetup : MonoBehaviour
 
             if (teamId == 1)
             {
-                bUnit.FaceTarget(
-                    bUnit.transform.position +
-                    Vector3.left
-                );
+                bUnit.FaceTarget(bUnit.transform.position + Vector3.left);
 
                 AIUnit ai = unitObj.GetComponent<AIUnit>();
-
-                if (ai == null)
-                {
-                    ai =
-                        unitObj.AddComponent<AIUnit>();
-                }
+                if (ai == null) ai = unitObj.AddComponent<AIUnit>();
 
                 ai.BindBattleUnit(bUnit);
+                ai.Initialize(slot.unitData.unitName, aiDifficulty);
+                ai.SetOwner(army.heroName);
             }
 
 

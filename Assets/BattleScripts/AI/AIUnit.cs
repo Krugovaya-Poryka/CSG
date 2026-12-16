@@ -275,20 +275,22 @@ public class AIUnit : MonoBehaviour
     {
         HashSet<Vector2Int> blocked = new HashSet<Vector2Int>();
 
-        BattleHex[] hexes = FindObjectsByType<BattleHex>(FindObjectsInactive.Exclude);
-
-        foreach (var h in hexes)
+        if (gridManager != null && gridManager.gridArray != null)
         {
-            if (!h.walkable) blocked.Add(new Vector2Int(h.x, h.y));
+            foreach (GameObject hexObj in gridManager.gridArray)
+            {
+                if (hexObj == null) continue;
+
+                BattleHex hex = hexObj.GetComponent<BattleHex>();
+                if (hex != null && !hex.walkable) blocked.Add(hex.Coords);
+            }
         }
 
         foreach (var u in allUnits)
         {
-            if (u != null && u.stackSize > 0)
-            {
-                blocked.Add(u.hexCoords);
-            }
+            if (u != null && u.stackSize > 0) blocked.Add(u.hexCoords);
         }
+
         return blocked;
     }
 

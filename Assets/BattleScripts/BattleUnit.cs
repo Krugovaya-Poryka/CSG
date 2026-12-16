@@ -27,6 +27,24 @@ public class BattleUnit : MonoBehaviour
     public Color playerColor = new Color(24f / 255f, 113f / 255f, 202f / 255f, 1f);
     public Color enemyColor = new Color(195f / 255f, 19f / 255f, 19f / 255f, 1f);
 
+    private const float FallbackImpactDelay = 0.15f;
+    private const float FallbackAttackDuration = 0.4f;
+
+    private UnitAnimator animator;
+    private BattleHeroBonus heroBonus;
+
+    // Нащадки перевизначають: стрілець у ближньому бою (атака і контратака) б'є вдвічі слабше
+    protected virtual bool HasMeleePenalty => false;
+
+    private BattleHeroBonus HeroBonus
+    {
+        get
+        {
+            if (heroBonus == null) heroBonus = GetComponent<BattleHeroBonus>();
+            return heroBonus;
+        }
+    }
+
     public virtual void Init(UnitData unitData, int count, int team)
     {
         data = unitData;
@@ -44,6 +62,11 @@ public class BattleUnit : MonoBehaviour
 
         if (unitSprite != null && data != null && data.idleSprite != null)
             unitSprite.sprite = data.idleSprite;
+
+        // Якщо в UnitData задано анімації, вони перекриють статичний спрайт
+        animator = GetComponent<UnitAnimator>();
+        if (animator == null) animator = gameObject.AddComponent<UnitAnimator>();
+        animator.Init(unitSprite, data != null ? data.animations : null);
 
         ApplyTeamColor();
         UpdateStackText();
@@ -65,13 +88,9 @@ public class BattleUnit : MonoBehaviour
         }
     }
 
+    // Захист (isDefending) уже врахований у CalculateDamageTo, тому тут просто віднімаємо HP
     public void TakeDamage(int damage)
     {
-        if (isDefending)
-        {
-            damage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.8f));
-        }
-
         int totalDamage = damage;
         int maxHp = (data != null && data.maxHealth > 0) ? data.maxHealth : 1;
 
@@ -90,7 +109,16 @@ public class BattleUnit : MonoBehaviour
         }
 
         UpdateStackText();
-        if (stackSize <= 0) { stackSize = 0; Die(); }
+
+        if (stackSize <= 0)
+        {
+            stackSize = 0;
+            Die();
+        }
+        else if (animator != null)
+        {
+            animator.PlayOnce(UnitAnim.Hit);
+        }
     }
 
     public void ResetRoundData()
@@ -125,20 +153,90 @@ public class BattleUnit : MonoBehaviour
         onComplete?.Invoke();
     }
 
+    // ---------- Спільна логіка атаки (для нащадків) ----------
+
+    // Один удар: анімація, шкода в момент удару, повернення в Idle. Контратаку тут не запускаємо
+    protected IEnumerator AttackRoutine(BattleUnit target, bool meleePenalty, bool isRetaliation)
+    {
+        FaceTarget(target.transform.position);
+
+        BeginAttackVisual(target, out float impactDelay, out float duration);
+        yield return new WaitForSeconds(impactDelay);
+
+        int damage = CalculateDamageTo(target, meleePenalty);
+        if (BattleLogUI.Instance != null) BattleLogUI.Instance.LogAttack(this, target, damage, isRetaliation);
+        target.TakeDamage(damage);
+        if (isRetaliation) remainingRetaliations--;
+
+        yield return new WaitForSeconds(Mathf.Max(0f, duration - impactDelay));
+        EndAttackVisual();
+    }
+
+    // Вибір варіанта атаки за положенням цілі: вище / нижче / той самий ряд.
+    // Ряд (y) росте вгору по екрану. Варіанти потрібні лише для ближнього бою (сусідній гекс)
+    private UnitAnim PickAttackAnim(BattleUnit target)
+    {
+        if (animator == null || target == null) return UnitAnim.Attack;
+        if (HexUtils.GetHexDistance(hexCoords, target.hexCoords) != 1) return UnitAnim.Attack;
+
+        int dy = target.hexCoords.y - hexCoords.y;
+        UnitAnim wanted = dy > 0 ? UnitAnim.AttackUp : (dy < 0 ? UnitAnim.AttackDown : UnitAnim.Attack);
+
+        return animator.Has(wanted) ? wanted : UnitAnim.Attack;
+    }
+
+    private void BeginAttackVisual(BattleUnit target, out float impactDelay, out float duration)
+    {
+        if (animator != null && animator.Has(UnitAnim.Attack))
+        {
+            UnitAnim anim = PickAttackAnim(target);
+            animator.PlayOnce(anim);
+            impactDelay = animator.GetImpactDelay(anim);
+            duration = animator.GetDuration(anim);
+            return;
+        }
+
+        // Запасний варіант: два статичні спрайти
+        if (unitSprite != null && data != null && data.attackSprite != null)
+            unitSprite.sprite = data.attackSprite;
+
+        impactDelay = FallbackImpactDelay;
+        duration = FallbackAttackDuration;
+    }
+
+    // Удар у ближньому бою + контратака цілі
+    protected void StartMeleeAttack(BattleUnit target, System.Action onComplete)
+    {
+        StartCoroutine(MeleeAttackWithRetaliation(target, onComplete));
+    }
+
+    private IEnumerator MeleeAttackWithRetaliation(BattleUnit target, System.Action onComplete)
+    {
+        yield return AttackRoutine(target, HasMeleePenalty, false);
+
+        if (target.stackSize > 0 && target.remainingRetaliations > 0)
+        {
+            yield return target.RetaliateRoutine(this);
+        }
+
+        onComplete?.Invoke();
+    }
+
     public IEnumerator RetaliateRoutine(BattleUnit attacker)
     {
-        FaceTarget(attacker.transform.position);
-        if (unitSprite != null && data != null && data.attackSprite != null) unitSprite.sprite = data.attackSprite;
-        yield return new WaitForSeconds(0.15f);
-
-        int retDamage = CalculateDamageTo(attacker);
-        if (BattleLogUI.Instance != null) BattleLogUI.Instance.LogAttack(this, attacker, retDamage, true);
-        attacker.TakeDamage(retDamage);
-        remainingRetaliations--;
-
-        yield return new WaitForSeconds(0.25f);
-        if (unitSprite != null && data != null && data.idleSprite != null) unitSprite.sprite = data.idleSprite;
+        return AttackRoutine(attacker, HasMeleePenalty, true);
     }
+
+    private void EndAttackVisual()
+    {
+        // З анімацією UnitAnimator сам повертається до Idle
+        if (animator != null && animator.Has(UnitAnim.Attack)) return;
+
+        if (unitSprite != null && data != null && data.idleSprite != null)
+            unitSprite.sprite = data.idleSprite;
+    }
+
+    // ---------- Розрахунок шкоди ----------
 
     public int CalculateDamageTo(BattleUnit target, bool isMeleePenalty = false)
     {
@@ -147,16 +245,25 @@ public class BattleUnit : MonoBehaviour
         int baseDamageSum = 0;
         for (int i = 0; i < stackSize; i++) baseDamageSum += Random.Range(data.minDamage, data.maxDamage + 1);
 
+        int attackSkill = data.attack + (HeroBonus != null ? HeroBonus.attack : 0);
+        int defenseSkill = target.data.defense + (target.HeroBonus != null ? target.HeroBonus.defense : 0);
+
         float modifier = 1.0f;
-        if (data.attack > target.data.defense) modifier += Mathf.Min((data.attack - target.data.defense) * 0.05f, 3.0f);
-        else if (data.attack < target.data.defense) modifier = Mathf.Max(modifier - ((target.data.defense - data.attack) * 0.025f), 0.3f);
+        if (attackSkill > defenseSkill) modifier += Mathf.Min((attackSkill - defenseSkill) * 0.05f, 3.0f);
+        else if (attackSkill < defenseSkill) modifier = Mathf.Max(modifier - ((defenseSkill - attackSkill) * 0.025f), 0.3f);
 
         if (isMeleePenalty) modifier *= 0.5f;
+        if (target.isDefending) modifier *= 0.8f;
+
         return Mathf.Max(1, Mathf.RoundToInt(baseDamageSum * modifier));
     }
 
+    // ---------- Рух ----------
+
     public IEnumerator MoveAlongPath(List<GameObject> path, Vector2Int finalCoords, System.Action onComplete)
     {
+        if (animator != null) animator.SetLoop(UnitAnim.Walk);
+
         foreach (GameObject hexObj in path)
         {
             if (hexObj == null) continue;
@@ -171,15 +278,29 @@ public class BattleUnit : MonoBehaviour
             }
             transform.position = targetPos;
         }
+
+        if (animator != null) animator.SetLoop(UnitAnim.Idle);
+
         hexCoords = finalCoords;
         onComplete?.Invoke();
     }
+
+    // ---------- Смерть і відновлення ----------
 
     private void Die()
     {
         Collider2D col = GetComponentInChildren<Collider2D>();
         if (col != null) col.enabled = false;
-        if (unitSprite != null) unitSprite.color = new Color(0.3f, 0.3f, 0.3f, 0.5f);
+
+        if (animator != null && animator.Has(UnitAnim.Death))
+        {
+            animator.PlayDeath();
+        }
+        else if (unitSprite != null)
+        {
+            unitSprite.color = new Color(0.3f, 0.3f, 0.3f, 0.5f);
+        }
+
         gameObject.name += "_Corpse";
     }
 
@@ -207,14 +328,22 @@ public class BattleUnit : MonoBehaviour
             if (col != null) col.enabled = (stackSize > 0);
         }
 
+        bool hasDeathAnim = animator != null && animator.Has(UnitAnim.Death);
+
         if (unitSprite != null)
         {
-            unitSprite.color = (stackSize > 0) ? Color.white : new Color(0.3f, 0.3f, 0.3f, 0.5f);
+            unitSprite.color = (stackSize > 0 || hasDeathAnim) ? Color.white : new Color(0.3f, 0.3f, 0.3f, 0.5f);
         }
 
         if (stackSize > 0 && data != null && data.idleSprite != null && unitSprite != null)
         {
             unitSprite.sprite = data.idleSprite;
+        }
+
+        if (animator != null)
+        {
+            if (stackSize > 0) animator.Revive();
+            else animator.ShowDeadInstantly();
         }
 
         ApplyTeamColor();

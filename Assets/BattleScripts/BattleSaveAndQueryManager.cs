@@ -1,14 +1,19 @@
 using System.Collections.Generic;
-using UnityEngine.InputSystem;
+using System.IO;
 using System.Linq;
 using UnityEngine;
-using System.IO;
+using UnityEngine.InputSystem;
 
 public class BattleSaveAndQueryManager : MonoBehaviour
 {
     public TurnManager turnManager;
     public HexGridManager gridManager;
     public BattleInputHandler inputHandler;
+
+    [Header("Гарячі клавіші запитів (додатково до кнопок UI)")]
+    public bool enableQueryHotkeys = true; // F1 - найсильніший юніт гравця, F2 - ворога, F3 - сортування за HP
+
+    private const string SaveFileName = "battle_save.json";
 
     private void Awake()
     {
@@ -21,48 +26,139 @@ public class BattleSaveAndQueryManager : MonoBehaviour
     {
         if (Keyboard.current == null) return;
 
-        if (Keyboard.current.f5Key.wasPressedThisFrame)
+        bool battleOver = turnManager != null && turnManager.CurrentState is BattleEndedState;
+
+        if (!battleOver)
         {
-            SaveGameToJson();
+            if (Keyboard.current.f5Key.wasPressedThisFrame) SaveGameToJson();
+            if (Keyboard.current.f9Key.wasPressedThisFrame) LoadGameFromJson();
         }
 
-        if (Keyboard.current.f9Key.wasPressedThisFrame)
-        {
-            LoadGameFromJson();
-        }
+        if (!enableQueryHotkeys) return;
+
+        if (Keyboard.current.f1Key.wasPressedThisFrame) ShowStrongestPlayerUnit();
+        if (Keyboard.current.f2Key.wasPressedThisFrame) ShowStrongestEnemyUnit();
+        if (Keyboard.current.f3Key.wasPressedThisFrame) ShowUnitsSortedByHealth();
     }
 
-    public BattleUnit FindStrongestUnit(int teamId)
+    // ЗАПИТИ (LINQ)
+
+    // Повне здоров'я стека: усі юніти стека разом.
+    private static int GetTotalHealth(BattleUnit unit)
     {
-        return turnManager.allUnits
-            .Where(u => u != null && u.teamId == teamId && u.stackSize > 0)
-            .OrderByDescending(u => u.stackSize * u.currentHealth)
-            .FirstOrDefault();
+        if (unit == null || unit.stackSize <= 0) return 0;
+        int maxHp = (unit.data != null && unit.data.maxHealth > 0) ? unit.data.maxHealth : 1;
+        return (unit.stackSize - 1) * maxHp + Mathf.Max(0, unit.currentHealth);
     }
 
     public List<BattleUnit> SearchUnitsByName(string keyword)
     {
+        if (turnManager == null || string.IsNullOrEmpty(keyword)) return new List<BattleUnit>();
+
         return turnManager.allUnits
             .Where(u => u != null && u.data != null && u.data.unitName.Contains(keyword))
             .ToList();
     }
 
+    // F1 - найсильніший юніт гравця, F2 - ворога
+    public void ShowStrongestPlayerUnit()
+    {
+        ShowStrongestUnit(0);
+    }
+
+    public void ShowStrongestEnemyUnit()
+    {
+        ShowStrongestUnit(1);
+    }
+
+    public void ShowStrongestUnit(int teamId)
+    {
+        BattleUnit strongest = FindStrongestUnit(teamId);
+        string teamLabel = GetTeamLabel(teamId);
+
+        if (strongest == null)
+        {
+            Report($"[Запит] {teamLabel}: живих юнітів немає.");
+            return;
+        }
+
+        Report($"[Запит] Найсильніший юніт ({teamLabel}): {DescribeUnit(strongest)}");
+    }
+
+    public BattleUnit FindStrongestUnit(int teamId)
+    {
+        if (turnManager == null) return null;
+
+        return turnManager.allUnits
+            .Where(u => u != null && u.teamId == teamId && u.stackSize > 0)
+            .OrderByDescending(u => GetTotalHealth(u))
+            .FirstOrDefault();
+    }
+
+    // F3 - сортування за HP
+    public void ShowUnitsSortedByHealth()
+    {
+        List<BattleUnit> sorted = GetUnitsSortedByHealthAscending();
+
+        if (sorted.Count == 0)
+        {
+            Report("[Запит] Живих юнітів немає.");
+            return;
+        }
+
+        Report("[Запит] Юніти за зростанням здоров'я:");
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            Report($"{i + 1}. {DescribeUnit(sorted[i])}");
+        }
+    }
+
     public List<BattleUnit> GetUnitsSortedByHealthAscending()
     {
+        if (turnManager == null) return new List<BattleUnit>();
+
         return turnManager.allUnits
             .Where(u => u != null && u.stackSize > 0)
-            .OrderBy(u => u.currentHealth)
+            .OrderBy(u => GetTotalHealth(u))
             .ToList();
     }
 
+    private string DescribeUnit(BattleUnit unit)
+    {
+        string name = (unit.data != null) ? unit.data.unitName : unit.gameObject.name;
+        return $"{name} ({GetTeamLabel(unit.teamId)}), стек: {unit.stackSize}, загальне HP: {GetTotalHealth(unit)}";
+    }
+
+    private string GetTeamLabel(int teamId)
+    {
+        return teamId == 0 ? "гравець" : "ворог";
+    }
+
+    private void Report(string message)
+    {
+        Debug.Log(message);
+        if (BattleLogUI.Instance != null)
+        {
+            BattleLogUI.Instance.LogCustomMessage(message);
+        }
+    }
+
+    //  ЗБЕРЕЖЕННЯ / ЗАВАНТАЖЕННЯ
     [System.Serializable]
     public class UnitSaveData
     {
+        public int index = -1; // позиція в registeredUnits (стабільний ідентифікатор юніта)
         public string unitName;
         public int stackSize;
+        public int initialStackSize = -1;
         public int currentHealth;
         public int teamId;
         public int x, y;
+
+        public int currentShots = -1;
+        public int remainingRetaliations = -1;
+        public bool hasWaited;
+        public bool isDefending;
     }
 
     [System.Serializable]
@@ -70,10 +166,16 @@ public class BattleSaveAndQueryManager : MonoBehaviour
     {
         public string heroName;
         public string activeUnitName;
+        public int activeUnitIndex = -1;
         public int activeUnitTeamId = -1;
         public int activeUnitX;
         public int activeUnitY;
         public List<UnitSaveData> units = new List<UnitSaveData>();
+    }
+
+    private string GetSavePath()
+    {
+        return Path.Combine(Application.persistentDataPath, SaveFileName);
     }
 
     public void SaveGameToJson()
@@ -86,55 +188,65 @@ public class BattleSaveAndQueryManager : MonoBehaviour
 
         BattleUnit current = turnManager.activeUnit;
 
+        // Беремо всіх зареєстрованих юнітів бою, щоб зберегти і живих, і тих, хто вже загинув на момент збереження
+        List<BattleUnit> sourceUnits = (turnManager.registeredUnits != null && turnManager.registeredUnits.Count > 0)
+            ? turnManager.registeredUnits
+            : turnManager.allUnits;
+
         BattleStateContainer state = new BattleStateContainer
         {
             heroName = turnManager.playerHeroName,
             activeUnitName = (current != null && current.data != null) ? current.data.unitName : string.Empty,
+            activeUnitIndex = current != null ? sourceUnits.IndexOf(current) : -1,
             activeUnitTeamId = current != null ? current.teamId : -1,
             activeUnitX = current != null ? current.hexCoords.x : 0,
             activeUnitY = current != null ? current.hexCoords.y : 0
         };
 
-        // Беремо всіх зареєстрованих юнітів бою, щоб зберегти і живих, і тих, хто вже загинув на момент збереження
-        IEnumerable<BattleUnit> sourceUnits = (turnManager.registeredUnits != null && turnManager.registeredUnits.Count > 0)
-            ? turnManager.registeredUnits
-            : turnManager.allUnits;
-
-        foreach (var unit in sourceUnits)
+        for (int i = 0; i < sourceUnits.Count; i++)
         {
-            if (unit != null && unit.data != null)
+            BattleUnit unit = sourceUnits[i];
+            if (unit == null || unit.data == null) continue;
+
+            state.units.Add(new UnitSaveData
             {
-                state.units.Add(new UnitSaveData
-                {
-                    unitName = unit.data.unitName,
-                    stackSize = Mathf.Max(0, unit.stackSize),
-                    currentHealth = Mathf.Max(0, unit.currentHealth),
-                    teamId = unit.teamId,
-                    x = unit.hexCoords.x,
-                    y = unit.hexCoords.y
-                });
-            }
+                index = i,
+                unitName = unit.data.unitName,
+                stackSize = Mathf.Max(0, unit.stackSize),
+                initialStackSize = unit.initialStackSize,
+                currentHealth = Mathf.Max(0, unit.currentHealth),
+                teamId = unit.teamId,
+                x = unit.hexCoords.x,
+                y = unit.hexCoords.y,
+                currentShots = unit.currentShots,
+                remainingRetaliations = unit.remainingRetaliations,
+                hasWaited = unit.hasWaited,
+                isDefending = unit.isDefending
+            });
         }
 
         string json = JsonUtility.ToJson(state, true);
-        string path = Path.Combine(Application.persistentDataPath, "battle_save.json");
-        File.WriteAllText(path, json);
+        File.WriteAllText(GetSavePath(), json);
         Debug.Log($"[Бій збережено] Активний хід: {state.activeUnitName} (Team {state.activeUnitTeamId}). Записів: {state.units.Count}");
+
+        if (BattleLogUI.Instance != null)
+        {
+            BattleLogUI.Instance.LogCustomMessage("Бій збережено.");
+        }
     }
 
     public void LoadGameFromJson()
     {
-        string path = Path.Combine(Application.persistentDataPath, "battle_save.json");
+        string path = GetSavePath();
         if (!File.Exists(path))
         {
             Debug.LogWarning($"[Відновлення] Файл збереження не знайдено за шляхом: {path}");
             return;
         }
 
-        string json = File.ReadAllText(path);
-        BattleStateContainer state = JsonUtility.FromJson<BattleStateContainer>(json);
+        BattleStateContainer state = JsonUtility.FromJson<BattleStateContainer>(File.ReadAllText(path));
 
-        if (state == null)
+        if (state == null || state.units == null)
         {
             Debug.LogWarning("[Відновлення] Не вдалося прочитати дані з JSON.");
             return;
@@ -159,26 +271,43 @@ public class BattleSaveAndQueryManager : MonoBehaviour
         pool.AddRange(FindObjectsByType<BattleUnit>(FindObjectsInactive.Include, FindObjectsSortMode.None));
         pool = pool.Distinct().ToList();
 
+        // Зупиняємо рух та атаки, які ще тривають, щоб вони не перезаписали відновлені дані
+        foreach (var unit in pool)
+        {
+            unit.StopAllCoroutines();
+        }
+
+        // Зіставлення за індексом можливе, якщо кількість юнітів збігається і всі записи мають індекс
+        List<BattleUnit> registered = (turnManager != null) ? turnManager.registeredUnits : null;
+        bool canMatchByIndex = registered != null
+            && registered.Count == state.units.Count
+            && state.units.All(s => s.index >= 0 && s.index < registered.Count && registered[s.index] != null);
+
         BattleUnit restoredActiveUnit = null;
 
         foreach (var saved in state.units)
         {
-            BattleUnit matchedUnit = FindMatchingUnit(pool, saved);
+            BattleUnit matchedUnit = canMatchByIndex
+                ? registered[saved.index]
+                : FindMatchingUnit(pool, saved);
 
-            if (matchedUnit != null)
+            if (matchedUnit == null) continue;
+
+            pool.Remove(matchedUnit);
+            ApplySavedUnitState(matchedUnit, saved);
+
+            if (restoredActiveUnit != null || matchedUnit.stackSize <= 0) continue;
+
+            bool isActive = canMatchByIndex && state.activeUnitIndex >= 0
+                ? saved.index == state.activeUnitIndex
+                : state.activeUnitTeamId >= 0
+                    && matchedUnit.teamId == state.activeUnitTeamId
+                    && matchedUnit.data != null
+                    && matchedUnit.data.unitName == state.activeUnitName;
+
+            if (isActive)
             {
-                pool.Remove(matchedUnit);
-                ApplySavedUnitState(matchedUnit, saved);
-
-                if (matchedUnit.stackSize > 0 &&
-                    state.activeUnitTeamId >= 0 &&
-                    matchedUnit.teamId == state.activeUnitTeamId &&
-                    matchedUnit.data != null &&
-                    matchedUnit.data.unitName == state.activeUnitName &&
-                    restoredActiveUnit == null)
-                {
-                    restoredActiveUnit = matchedUnit;
-                }
+                restoredActiveUnit = matchedUnit;
             }
         }
 
@@ -201,7 +330,15 @@ public class BattleSaveAndQueryManager : MonoBehaviour
             inputHandler.RefreshAfterLoad();
         }
 
-        Debug.Log($"[Бій відновлено] Поточний хід: {(turnManager != null && turnManager.activeUnit != null && turnManager.activeUnit.data != null ? turnManager.activeUnit.data.unitName : "невизначено")}");
+        string activeName = (turnManager != null && turnManager.activeUnit != null && turnManager.activeUnit.data != null)
+            ? turnManager.activeUnit.data.unitName
+            : "невизначено";
+        Debug.Log($"[Бій відновлено] Поточний хід: {activeName}");
+
+        if (BattleLogUI.Instance != null)
+        {
+            BattleLogUI.Instance.LogCustomMessage("Бій відновлено.");
+        }
     }
 
     private BattleUnit FindMatchingUnit(List<BattleUnit> pool, UnitSaveData saved)
@@ -224,6 +361,14 @@ public class BattleSaveAndQueryManager : MonoBehaviour
             : (unit.data != null ? unit.data.maxHealth : 1);
 
         unit.RestoreAliveState(saved.stackSize, hp, targetCoords);
+
+        // Поля, яких раніше не було в сейвах: -1 означає «значення відсутнє у старому файлі»
+        if (saved.initialStackSize >= 0) unit.initialStackSize = saved.initialStackSize;
+        if (saved.currentShots >= 0) unit.currentShots = saved.currentShots;
+        if (saved.remainingRetaliations >= 0) unit.remainingRetaliations = saved.remainingRetaliations;
+
+        unit.hasWaited = saved.hasWaited;
+        unit.isDefending = saved.isDefending;
 
         if (gridManager != null &&
             gridManager.gridArray != null &&

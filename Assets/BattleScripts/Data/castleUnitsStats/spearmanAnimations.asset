@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7feae2b1435a98348ba0fe1f0393e25d, type: 3}
+  m_Name: spearmanAnimations
+  m_EditorClassIdentifier: Assembly-CSharp::UnitAnimationSet
+  idle:
+  - {fileID: -233540632446394957, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -5761724479708033163, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 625406602670433707, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 3576658673019739259, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -6234018580883776655, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 8396831473721687052, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 7668806307625355066, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -8078174730907735196, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  walk:
+  - {fileID: 1891649646652194067, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -2980238233675529466, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 1017442990043470729, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -6495938793359185160, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 4011686302057513865, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 2082374188399414606, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 3651100024305688560, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -4571551128445565566, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  hit:
+  - {fileID: -4761489684963168709, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -9011047254752514286, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  death:
+  - {fileID: -4761489684963168709, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -9011047254752514286, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 1925937641168464386, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 7662028812739997798, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -6783002748483554759, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 4330905865202322530, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  attack:
+  - {fileID: 1604482829316738956, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -6329875653511261944, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 3519060938882357236, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 4861173661718854031, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -3760673360055634338, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 1268002259027465690, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 8493848523881222813, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -942296254142955714, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  attackUp:
+  - {fileID: -7572385962808544095, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -2823535404023031928, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -6698514999524111326, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -3916785533348540953, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -31607268765300646, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -9093592309293652493, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -4189439163549719593, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 5227159604869833061, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  attackDown:
+  - {fileID: -4418787173961743901, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 8697469884775690477, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -864475223529025206, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -4460611710125677664, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 929105734437274277, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 5509794824167081347, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 3339859393923436701, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -8405600965259417628, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  idleFps: 6
+  walkFps: 10
+  attackFps: 12
+  hitFps: 12
+  deathFps: 10
+  attackImpactFrame: 5
+  attackUpImpactFrame: 5
+  attackDownImpactFrame: 5

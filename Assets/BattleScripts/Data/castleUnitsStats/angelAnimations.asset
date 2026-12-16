@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7feae2b1435a98348ba0fe1f0393e25d, type: 3}
+  m_Name: angelAnimations
+  m_EditorClassIdentifier: Assembly-CSharp::UnitAnimationSet
+  idle:
+  - {fileID: -1706176035466252503, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 9215960248751211729, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 3021562230302486699, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -8102373685768137737, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 2905116189603567271, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  walk:
+  - {fileID: -7799853803629576695, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -8205925855406303906, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 6659887922806525946, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -6237215640178973398, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -1363634383562452944, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -7450057175834561700, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -5867111640879256016, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -2655819138275992255, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 5480611772814904365, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 6132310044761644131, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 880541880894989615, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  attack: []
+  hit:
+  - {fileID: -645526138875400319, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 5864576839637528033, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 668085030704645994, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 7741038042489087723, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 5928046801976880853, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 7651021876878991081, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  death:
+  - {fileID: 2504227986030311481, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -4803840964037434526, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 7700028654678102701, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 8699705231128998187, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: -210623753032399782, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  - {fileID: 6765351199602781113, guid: 5b1cd5f0b7494b24d84ccb1875a2910f, type: 3}
+  idleFps: 6
+  walkFps: 10
+  attackFps: 12
+  hitFps: 12
+  deathFps: 10
+  attackImpactFrame: 3

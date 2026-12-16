@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7feae2b1435a98348ba0fe1f0393e25d, type: 3}
+  m_Name: monkAnimations
+  m_EditorClassIdentifier: Assembly-CSharp::UnitAnimationSet
+  idle: []
+  walk: []
+  attack: []
+  hit: []
+  death: []
+  idleFps: 6
+  walkFps: 10
+  attackFps: 12
+  hitFps: 12
+  deathFps: 10
+  attackImpactFrame: 2

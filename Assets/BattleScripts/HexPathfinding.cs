@@ -27,44 +27,35 @@ public static class HexPathfinding
     }
 
     public static Dictionary<Vector2Int, Vector2Int> FindReachableArea(
-        Vector2Int start,
-        int speed,
-        bool isFlyer,
-        HashSet<Vector2Int> blockedHexes,
-        int columns,
-        int rows)
+    Vector2Int start,
+    int speed,
+    bool isFlyer,
+    HashSet<Vector2Int> blockedHexes,
+    int columns,
+    int rows)
     {
-        var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
-        cameFrom[start] = start;
+        var cameFrom = new Dictionary<Vector2Int, Vector2Int> { [start] = start };
+        var costSoFar = new Dictionary<Vector2Int, int> { [start] = 0 };
 
-        Queue<Vector2Int> frontier = new Queue<Vector2Int>();
+        var frontier = new Queue<Vector2Int>();
         frontier.Enqueue(start);
-
-        var costSoFar = new Dictionary<Vector2Int, int>();
-        costSoFar[start] = 0;
 
         while (frontier.Count > 0)
         {
             Vector2Int current = frontier.Dequeue();
-
             if (costSoFar[current] >= speed) continue;
 
             foreach (Vector2Int next in GetNeighbors(current))
             {
-                // Не виходимо за межі поля бою
                 if (next.x < 0 || next.x >= columns || next.y < 0 || next.y >= rows) continue;
-
-                // Наземні юніти не можуть проходити крізь перешкоди/юнітів.
-                // Літаючі юніти ігнорують перешкоди під час переміщення.
                 if (!isFlyer && blockedHexes.Contains(next)) continue;
 
-                int newCost = costSoFar[current] + 1;
-                if (!costSoFar.ContainsKey(next) || newCost < costSoFar[next])
-                {
-                    costSoFar[next] = newCost;
-                    frontier.Enqueue(next);
-                    cameFrom[next] = current;
-                }
+                // BFS: перший прохід до гекса завжди найкоротший
+                if (costSoFar.ContainsKey(next)) continue;
+
+                costSoFar[next] = costSoFar[current] + 1;
+                cameFrom[next] = current;
+                frontier.Enqueue(next);
             }
         }
 

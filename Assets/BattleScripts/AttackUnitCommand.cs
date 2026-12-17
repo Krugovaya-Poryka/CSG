@@ -34,10 +34,18 @@ public class AttackUnitCommand : IBattleCommand
 
         if (movePath != null && moveTargetCoords.HasValue && movePath.Count > 0)
         {
+            bool chargeAttack = attacker is MeleeBattleUnit
+                && attacker.attackApproachMode == AttackApproachMode.AttackWhileMoving
+                && attacker.HasAnimation(attacker.GetAttackAnimationForTarget(target));
+            UnitAnim? approachAnimation = chargeAttack
+                ? (UnitAnim?)attacker.GetAttackAnimationForTarget(target)
+                : null;
+
             runner.StartCoroutine(attacker.MoveAlongPath(movePath, moveTargetCoords.Value, () =>
             {
-                attacker.PerformAttack(target, onComplete);
-            }));
+                if (chargeAttack) attacker.PerformAttackAfterCharge(target, onComplete);
+                else attacker.PerformAttack(target, onComplete);
+            }, approachAnimation));
         }
         else
         {

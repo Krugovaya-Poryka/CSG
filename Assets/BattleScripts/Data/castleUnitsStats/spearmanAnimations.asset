@@ -30,6 +30,24 @@ MonoBehaviour:
   - {fileID: 2082374188399414606, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   - {fileID: 3651100024305688560, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   - {fileID: -4571551128445565566, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  walkUp:
+  - {fileID: 105201016253623410, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -8518218585620721169, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 7871346441878404718, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -8898546549443197961, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -3422604654198731750, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -2830903001673099084, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -9102747830043281834, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -8899923318425420258, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  walkDown:
+  - {fileID: 3568549071023061167, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 5938434511041675536, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 7513316920404901711, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -3771005079166838018, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -527207629800501487, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -4854919879422392521, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: 37800403383163691, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
+  - {fileID: -3242468122861757920, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   hit:
   - {fileID: -4761489684963168709, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   - {fileID: -9011047254752514286, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
@@ -68,10 +86,10 @@ MonoBehaviour:
   - {fileID: 3339859393923436701, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   - {fileID: -8405600965259417628, guid: 5bba5d30c26fcef458f3a15cc34d19a5, type: 3}
   idleFps: 6
-  walkFps: 10
+  walkFps: 8
   attackFps: 12
-  hitFps: 12
-  deathFps: 10
+  hitFps: 6
+  deathFps: 9
   attackImpactFrame: 5
   attackUpImpactFrame: 5
   attackDownImpactFrame: 5

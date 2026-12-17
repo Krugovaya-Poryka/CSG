@@ -6,13 +6,15 @@ public class UnitAnimationSet : ScriptableObject
     [Header("Кадри")]
     public Sprite[] idle;
     public Sprite[] walk;
+    public Sprite[] walkUp;
+    public Sprite[] walkDown;
     public Sprite[] hit;
     public Sprite[] death;
 
     [Header("Атаки за напрямком цілі")]
-    public Sprite[] attack;      // ціль на тому ж ряду (юніт боком)
-    public Sprite[] attackUp;    // ціль вище на полі (юніт спиною до глядача)
-    public Sprite[] attackDown;  // ціль нижче на полі (юніт обличчям до глядача)
+    public Sprite[] attack;
+    public Sprite[] attackUp;
+    public Sprite[] attackDown;
 
     [Header("Кадрів на секунду")]
     public float idleFps = 6f;
@@ -31,6 +33,8 @@ public class UnitAnimationSet : ScriptableObject
         switch (anim)
         {
             case UnitAnim.Walk: return walk;
+            case UnitAnim.WalkUp: return walkUp;
+            case UnitAnim.WalkDown: return walkDown;
             case UnitAnim.Attack: return attack;
             case UnitAnim.AttackUp: return attackUp;
             case UnitAnim.AttackDown: return attackDown;
@@ -44,7 +48,9 @@ public class UnitAnimationSet : ScriptableObject
     {
         switch (anim)
         {
-            case UnitAnim.Walk: return walkFps;
+            case UnitAnim.Walk:
+            case UnitAnim.WalkUp:
+            case UnitAnim.WalkDown: return walkFps;
             case UnitAnim.Attack:
             case UnitAnim.AttackUp:
             case UnitAnim.AttackDown: return attackFps;

@@ -4,6 +4,12 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
+public enum AttackApproachMode
+{
+    WalkThenAttack,       // Р—РІРёС‡Р°Р№РЅРёР№ Р±Р»РёР¶РЅС–Р№ Р±С–Р№: РїС–РґС…С–Рґ, РїРѕС‚С–Рј РѕРєСЂРµРјР° Р°С‚Р°РєР°.
+    AttackWhileMoving     // РђС‚Р°РєР°-РїС–РґС…С–Рґ: Р°С‚Р°РєСѓРІР°Р»СЊРЅР° Р°РЅС–РјР°С†С–СЏ РїСЂРѕРіСЂР°С”С‚СЊСЃСЏ РїС–Рґ С‡Р°СЃ СЂСѓС…Сѓ.
+}
+
 public class BattleUnit : MonoBehaviour
 {
     public UnitData data;
@@ -18,7 +24,10 @@ public class BattleUnit : MonoBehaviour
     public bool hasWaited = false;
     public bool isDefending = false;
 
-    [Header("Візуалізація")]
+    [Header("РђРЅС–РјР°С†С–СЏ Р°С‚Р°РєРё РїС–Рґ С‡Р°СЃ РїС–РґС…РѕРґСѓ")]
+    public AttackApproachMode attackApproachMode = AttackApproachMode.WalkThenAttack;
+
+    [Header("Р’С–Р·СѓР°Р»С–Р·Р°С†С–СЏ")]
     public SpriteRenderer unitSprite;
     public Transform textureChild;
     public GameObject damageTextPrefab;
@@ -33,7 +42,7 @@ public class BattleUnit : MonoBehaviour
     private UnitAnimator animator;
     private BattleHeroBonus heroBonus;
 
-    // Нащадки перевизначають: стрілець у ближньому бою (атака і контратака) б'є вдвічі слабше
+    // РќР°С‰Р°РґРєРё РїРµСЂРµРІРёР·РЅР°С‡Р°СЋС‚СЊ: СЃС‚СЂС–Р»РµС†СЊ Сѓ Р±Р»РёР¶РЅСЊРѕРјСѓ Р±РѕСЋ (Р°С‚Р°РєР° С– РєРѕРЅС‚СЂР°С‚Р°РєР°) Р±'С” РІРґРІС–С‡С– СЃР»Р°Р±С€Рµ
     protected virtual bool HasMeleePenalty => false;
 
     private BattleHeroBonus HeroBonus
@@ -63,10 +72,10 @@ public class BattleUnit : MonoBehaviour
         if (unitSprite != null && data != null && data.idleSprite != null)
             unitSprite.sprite = data.idleSprite;
 
-        // Якщо в UnitData задано анімації, вони перекриють статичний спрайт
+        // РЇРєС‰Рѕ РІ UnitData Р·Р°РґР°РЅРѕ Р°РЅС–РјР°С†С–С—, РІРѕРЅРё РїРµСЂРµРєСЂРёСЋС‚СЊ СЃС‚Р°С‚РёС‡РЅРёР№ СЃРїСЂР°Р№С‚
         animator = GetComponent<UnitAnimator>();
         if (animator == null) animator = gameObject.AddComponent<UnitAnimator>();
-        animator.Init(unitSprite, data != null ? data.animations : null);
+        animator.Init(unitSprite, data != null ? data.animations : null, data != null ? data.idleSprite : null);
 
         ApplyTeamColor();
         UpdateStackText();
@@ -88,7 +97,7 @@ public class BattleUnit : MonoBehaviour
         }
     }
 
-    // Захист (isDefending) уже врахований у CalculateDamageTo, тому тут просто віднімаємо HP
+    // Р—Р°С…РёСЃС‚ (isDefending) СѓР¶Рµ РІСЂР°С…РѕРІР°РЅРёР№ Сѓ CalculateDamageTo, С‚РѕРјСѓ С‚СѓС‚ РїСЂРѕСЃС‚Рѕ РІС–РґРЅС–РјР°С”РјРѕ HP
     public void TakeDamage(int damage)
     {
         int totalDamage = damage;
@@ -153,14 +162,26 @@ public class BattleUnit : MonoBehaviour
         onComplete?.Invoke();
     }
 
-    // ---------- Спільна логіка атаки (для нащадків) ----------
+    // ---------- РЎРїС–Р»СЊРЅР° Р»РѕРіС–РєР° Р°С‚Р°РєРё (РґР»СЏ РЅР°С‰Р°РґРєС–РІ) ----------
 
-    // Один удар: анімація, шкода в момент удару, повернення в Idle. Контратаку тут не запускаємо
-    protected IEnumerator AttackRoutine(BattleUnit target, bool meleePenalty, bool isRetaliation)
+    // РћРґРёРЅ СѓРґР°СЂ: Р°РЅС–РјР°С†С–СЏ, С€РєРѕРґР° РІ РјРѕРјРµРЅС‚ СѓРґР°СЂСѓ, РїРѕРІРµСЂРЅРµРЅРЅСЏ РІ Idle. РљРѕРЅС‚СЂР°С‚Р°РєСѓ С‚СѓС‚ РЅРµ Р·Р°РїСѓСЃРєР°С”РјРѕ
+    protected IEnumerator AttackRoutine(BattleUnit target, bool meleePenalty, bool isRetaliation, bool skipAttackVisual = false)
     {
         FaceTarget(target.transform.position);
+        int verticalDirection = target != null ? target.hexCoords.y - hexCoords.y : 0;
+        if (animator != null) animator.SetFacingDirection(verticalDirection);
 
-        BeginAttackVisual(target, out float impactDelay, out float duration);
+        float impactDelay;
+        float duration;
+        if (skipAttackVisual)
+        {
+            impactDelay = 0f;
+            duration = 0f;
+        }
+        else
+        {
+            BeginAttackVisual(target, out impactDelay, out duration);
+        }
         yield return new WaitForSeconds(impactDelay);
 
         int damage = CalculateDamageTo(target, meleePenalty);
@@ -172,31 +193,31 @@ public class BattleUnit : MonoBehaviour
         EndAttackVisual();
     }
 
-    // Вибір варіанта атаки за положенням цілі: вище / нижче / той самий ряд.
-    // Ряд (y) росте вгору по екрану. Варіанти потрібні лише для ближнього бою (сусідній гекс)
-    private UnitAnim PickAttackAnim(BattleUnit target)
+    // Р’РёР±С–СЂ РІР°СЂС–Р°РЅС‚Р° Р°С‚Р°РєРё Р·Р° РїРѕР»РѕР¶РµРЅРЅСЏРј С†С–Р»С–: РІРёС‰Рµ / РЅРёР¶С‡Рµ / С‚РѕР№ СЃР°РјРёР№ СЂСЏРґ.
+    // Р СЏРґ (y) СЂРѕСЃС‚Рµ РІРіРѕСЂСѓ РїРѕ РµРєСЂР°РЅСѓ. Р’Р°СЂС–Р°РЅС‚Рё РїРѕС‚СЂС–Р±РЅС– Р»РёС€Рµ РґР»СЏ Р±Р»РёР¶РЅСЊРѕРіРѕ Р±РѕСЋ (СЃСѓСЃС–РґРЅС–Р№ РіРµРєСЃ)
+    public UnitAnim GetAttackAnimationForTarget(BattleUnit target)
     {
         if (animator == null || target == null) return UnitAnim.Attack;
-        if (HexUtils.GetHexDistance(hexCoords, target.hexCoords) != 1) return UnitAnim.Attack;
-
         int dy = target.hexCoords.y - hexCoords.y;
-        UnitAnim wanted = dy > 0 ? UnitAnim.AttackUp : (dy < 0 ? UnitAnim.AttackDown : UnitAnim.Attack);
+        return animator.GetAttackAnimation(dy);
+    }
 
-        return animator.Has(wanted) ? wanted : UnitAnim.Attack;
+    public bool HasAnimation(UnitAnim anim)
+    {
+        return animator != null && animator.Has(anim);
     }
 
     private void BeginAttackVisual(BattleUnit target, out float impactDelay, out float duration)
     {
-        if (animator != null && animator.Has(UnitAnim.Attack))
+        UnitAnim anim = GetAttackAnimationForTarget(target);
+        if (animator != null && animator.PlayOnce(anim))
         {
-            UnitAnim anim = PickAttackAnim(target);
-            animator.PlayOnce(anim);
             impactDelay = animator.GetImpactDelay(anim);
             duration = animator.GetDuration(anim);
             return;
         }
 
-        // Запасний варіант: два статичні спрайти
+        // РЎС‚Р°СЂРёР№ РІР°СЂС–Р°РЅС‚ Р·С– СЃС‚Р°С‚РёС‡РЅРёРј СЃРїСЂР°Р№С‚РѕРј Р·Р°Р»РёС€Р°С”С‚СЊСЃСЏ СЂРµР·РµСЂРІРЅРёРј.
         if (unitSprite != null && data != null && data.attackSprite != null)
             unitSprite.sprite = data.attackSprite;
 
@@ -204,15 +225,15 @@ public class BattleUnit : MonoBehaviour
         duration = FallbackAttackDuration;
     }
 
-    // Удар у ближньому бою + контратака цілі
-    protected void StartMeleeAttack(BattleUnit target, System.Action onComplete)
+    // РЈРґР°СЂ Сѓ Р±Р»РёР¶РЅСЊРѕРјСѓ Р±РѕСЋ + РєРѕРЅС‚СЂР°С‚Р°РєР° С†С–Р»С–
+    protected void StartMeleeAttack(BattleUnit target, System.Action onComplete, bool skipAttackVisual = false)
     {
-        StartCoroutine(MeleeAttackWithRetaliation(target, onComplete));
+        StartCoroutine(MeleeAttackWithRetaliation(target, onComplete, skipAttackVisual));
     }
 
-    private IEnumerator MeleeAttackWithRetaliation(BattleUnit target, System.Action onComplete)
+    private IEnumerator MeleeAttackWithRetaliation(BattleUnit target, System.Action onComplete, bool skipAttackVisual)
     {
-        yield return AttackRoutine(target, HasMeleePenalty, false);
+        yield return AttackRoutine(target, HasMeleePenalty, false, skipAttackVisual);
 
         if (target.stackSize > 0 && target.remainingRetaliations > 0)
         {
@@ -229,14 +250,22 @@ public class BattleUnit : MonoBehaviour
 
     private void EndAttackVisual()
     {
-        // З анімацією UnitAnimator сам повертається до Idle
-        if (animator != null && animator.Has(UnitAnim.Attack)) return;
+        if (animator != null)
+        {
+            animator.SetLoop(UnitAnim.Idle);
+            return;
+        }
 
         if (unitSprite != null && data != null && data.idleSprite != null)
             unitSprite.sprite = data.idleSprite;
     }
 
-    // ---------- Розрахунок шкоди ----------
+    public virtual void PerformAttackAfterCharge(BattleUnit target, System.Action onComplete)
+    {
+        PerformAttack(target, onComplete);
+    }
+
+    // ---------- Р РѕР·СЂР°С…СѓРЅРѕРє С€РєРѕРґРё ----------
 
     public int CalculateDamageTo(BattleUnit target, bool isMeleePenalty = false)
     {
@@ -258,34 +287,58 @@ public class BattleUnit : MonoBehaviour
         return Mathf.Max(1, Mathf.RoundToInt(baseDamageSum * modifier));
     }
 
-    // ---------- Рух ----------
+    // ---------- Р СѓС… ----------
 
-    public IEnumerator MoveAlongPath(List<GameObject> path, Vector2Int finalCoords, System.Action onComplete)
+    public IEnumerator MoveAlongPath(
+        List<GameObject> path,
+        Vector2Int finalCoords,
+        System.Action onComplete,
+        UnitAnim? forcedLoopAnimation = null)
     {
-        if (animator != null) animator.SetLoop(UnitAnim.Walk);
+        int lastVerticalDirection = 0;
 
         foreach (GameObject hexObj in path)
         {
             if (hexObj == null) continue;
+
+            BattleHex pathHex = hexObj.GetComponent<BattleHex>();
+            Vector2Int nextCoords = pathHex != null
+                ? new Vector2Int(pathHex.x, pathHex.y)
+                : finalCoords;
+            int verticalDirection = nextCoords.y - hexCoords.y;
+            lastVerticalDirection = verticalDirection;
+
             FaceTarget(hexObj.transform.position);
+            if (animator != null)
+            {
+                animator.SetFacingDirection(verticalDirection);
+                if (forcedLoopAnimation.HasValue)
+                    animator.SetLoopExact(forcedLoopAnimation.Value);
+                else
+                    animator.SetLoop(animator.GetWalkAnimation(verticalDirection));
+            }
+
             Vector3 targetPos = hexObj.transform.position;
             targetPos.z = transform.position.z;
-
             while (Vector3.Distance(transform.position, targetPos) > 0.05f)
             {
-                transform.position = Vector3.MoveTowards(transform.position, targetPos, 8f * Time.deltaTime);
+                transform.position = Vector3.MoveTowards(transform.position, targetPos, 6f * Time.deltaTime);
                 yield return null;
             }
             transform.position = targetPos;
+            hexCoords = nextCoords;
         }
 
-        if (animator != null) animator.SetLoop(UnitAnim.Idle);
-
         hexCoords = finalCoords;
+        if (animator != null)
+        {
+            if (lastVerticalDirection != 0) animator.SetFacingDirection(lastVerticalDirection);
+            animator.SetLoop(UnitAnim.Idle);
+        }
         onComplete?.Invoke();
     }
 
-    // ---------- Смерть і відновлення ----------
+    // ---------- РЎРјРµСЂС‚СЊ С– РІС–РґРЅРѕРІР»РµРЅРЅСЏ ----------
 
     private void Die()
     {

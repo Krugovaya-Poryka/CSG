@@ -229,10 +229,20 @@ public class AIUnit : MonoBehaviour
 
             List<GameObject> pathHexes = ConvertCoordsToGameObjects(pathCoords);
 
+            bool chargeAttack = myUnit is MeleeBattleUnit
+                && myUnit.attackApproachMode == AttackApproachMode.AttackWhileMoving
+                && myUnit.HasAnimation(myUnit.GetAttackAnimationForTarget(target));
+            UnitAnim? approachAnimation = chargeAttack
+                ? (UnitAnim?)myUnit.GetAttackAnimationForTarget(target)
+                : null;
+
             StartCoroutine(myUnit.MoveAlongPath(pathHexes, targetCoords, () =>
             {
-                myUnit.PerformAttack(target, () => onTurnComplete?.Invoke());
-            }));
+                if (chargeAttack)
+                    myUnit.PerformAttackAfterCharge(target, () => onTurnComplete?.Invoke());
+                else
+                    myUnit.PerformAttack(target, () => onTurnComplete?.Invoke());
+            }, approachAnimation));
         }
         else
         {

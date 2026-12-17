@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: swordsmanData
   m_EditorClassIdentifier: Assembly-CSharp::UnitData
   unitName: "\u041C\u0435\u0447\u043D\u0438\u043A\u0438"
+  animations: {fileID: 11400000, guid: 1292c0e045a426d4684fa7367b4477e6, type: 2}
   idleSprite: {fileID: -307252040755512792, guid: 62b0be2c937c62f45a9e98587879fbf3, type: 3}
   attackSprite: {fileID: -2065911277292590261, guid: bced96834bf07a24b96fa6d2aaeb6679, type: 3}
   lossSprite: {fileID: -307252040755512792, guid: e80006e8f17426848baf28c6e3e3bfbd, type: 3}
